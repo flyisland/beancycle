@@ -118,12 +118,12 @@ def test_duplicate_existing_transaction_fails_plan_without_due_candidates(tmp_pa
     paths.cycle.write_text(
         """pushtag #beancycle
 
-2026-04-05 ! "Example Utility" "Monthly utility bill"
+2026-04-05 * "Example Utility" "Monthly utility bill"
   freq: "m"
   Assets:Bank:Checking        -30.00 CNY
   Expenses:Living:Utilities
 
-2026-04-06 ! "Example Utility" "Monthly utility bill"
+2026-04-06 * "Example Utility" "Monthly utility bill"
   Assets:Bank:Checking        -31.00 CNY
   Expenses:Living:Utilities
 
@@ -136,5 +136,7 @@ poptag #beancycle
         create_plan(paths, today=date(2026, 4, 30))
 
     message = str(exc_info.value)
+    assert "Duplicate existing transactions in cycle.bean:" in message
+    assert f'{paths.cycle}:3 2026-04-05 * "Example Utility" "Monthly utility bill"' in message
     assert f"{paths.cycle}:8" in message
-    assert '`2026-04-06 ! "Example Utility" "Monthly utility bill"`' in message
+    assert f'{paths.cycle}:8 2026-04-06 * "Example Utility" "Monthly utility bill"' in message

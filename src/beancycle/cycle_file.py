@@ -131,7 +131,9 @@ def check_existing_duplicates(
     cycle_source: str,
 ) -> None:
     """Check existing cycle.bean transactions for duplicate recurring periods."""
-    seen_existing: set[tuple[str, str, tuple[int, int, int] | tuple[int, int]]] = set()
+    existing_by_period: dict[
+        tuple[str, str, tuple[int, int, int] | tuple[int, int]], list[ManagedTransaction]
+    ] = {}
     for existing_item in existing:
         value = existing_item.transaction
         for schedule in schedules:
@@ -142,15 +144,15 @@ def check_existing_duplicates(
                 schedule.narration,
                 period_key(value.date, schedule.freq, schedule.anchor),
             )
-            if key in seen_existing:
-                header = _formatted_transaction_header(
-                    value.date, schedule.payee, schedule.narration
-                )
+            duplicates = existing_by_period.setdefault(key, [])
+            duplicates.append(existing_item)
+            if len(duplicates) > 1:
+                locations = [
+                    _existing_transaction_location(cycle_source, item) for item in duplicates
+                ]
                 raise BeanCycleError(
-                    f"{cycle_source}:{existing_item.line}: duplicate existing transaction for "
-                    f"{header}."
+                    "Duplicate existing transactions in cycle.bean:\n" + "\n".join(locations)
                 )
-            seen_existing.add(key)
 
 
 def check_generated_duplicates(
@@ -195,8 +197,15 @@ def check_generated_duplicates(
         seen_candidates.add(key)
 
 
-def _formatted_transaction_header(transaction_date: date, payee: str, narration: str) -> str:
-    return _format_transaction_header(_transaction_header(transaction_date, payee, narration))
+def _existing_transaction_location(cycle_source: str, item: ManagedTransaction) -> str:
+    value = item.transaction
+    header = _transaction_header_with_flag(
+        value.date,
+        str(value.flag),
+        value.payee or "",
+        value.narration or "",
+    )
+    return f"{cycle_source}:{item.line} {header}"
 
 
 def _format_transaction_header(header: str) -> str:
@@ -205,6 +214,15 @@ def _format_transaction_header(header: str) -> str:
 
 def _transaction_header(transaction_date: date, payee: str, narration: str) -> str:
     return f'{transaction_date} ! "{_escape_string(payee)}" "{_escape_string(narration)}"'
+
+
+def _transaction_header_with_flag(
+    transaction_date: date,
+    flag: str,
+    payee: str,
+    narration: str,
+) -> str:
+    return f'{transaction_date} {flag} "{_escape_string(payee)}" "{_escape_string(narration)}"'
 
 
 def _escape_string(value: str) -> str:
