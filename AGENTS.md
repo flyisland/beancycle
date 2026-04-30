@@ -19,13 +19,20 @@
 ```
 project/
 ├── README.md              # Application overview, setup, and usage
+├── DESIGN.md              # Product behavior and implementation specification
 ├── pyproject.toml         # Dependencies and project config
 ├── src/                  # Application package
 │   └── beancycle/
 │       ├── __init__.py
 │       ├── cli.py        # CLI entry point if the app exposes one
+│       ├── planner.py    # Dry-run and commit planning
+│       ├── schedule.py   # Recurrence/date calculation
+│       ├── ledger.py     # Beancount parsing and validation integration
+│       ├── files.py      # Atomic file updates and include traversal
 │       └── ...
 └── tests/
+    ├── fixtures/         # Beancount sample ledgers and cycle files
+    │   └── *.bean
     └── test_*.py
 ```
 
