@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate recurring beancount transactions from cycle definitions."""
+"""Generate recurring beancount entries from cycle definitions."""
 
 from __future__ import annotations
 
@@ -12,14 +12,14 @@ from cyclopts import App, Parameter
 
 from beancycle.cycle_file import POPTAG, PUSHTAG
 from beancycle.errors import BeanCycleError
-from beancycle.planner import Paths, PlannedTransaction, commit_plan, create_plan
+from beancycle.planner import Paths, PlannedEntry, commit_plan, create_plan
 from beancycle.schedule import next_date
 
-app = App(help="Generate and commit due recurring beancount transactions.")
+app = App(help="Generate and commit due recurring beancount entries.")
 
 MAIN_HELP = "Main beancount ledger that includes cycle.bean."
-DEF_HELP = "Recurring transaction definition file."
-OUT_HELP = "Generated recurring transaction output file."
+DEF_HELP = "Recurring entry definition file."
+OUT_HELP = "Generated recurring entry output file."
 
 
 @app.default
@@ -30,7 +30,7 @@ def main(
     out: Annotated[Path, Parameter(name="--out", help=OUT_HELP)] = Path("cycle.bean"),
     dry_run: Annotated[bool, Parameter(help="Show the plan without modifying files.")] = False,
 ) -> None:
-    """Plan or commit due recurring transactions."""
+    """Plan or commit due recurring entries."""
     try:
         plan = create_plan(Paths(main=main_file, definition=definition, cycle=out))
         if dry_run:
@@ -38,9 +38,10 @@ def main(
             return
         committed = commit_plan(plan)
         if committed == 0:
-            print("No due recurring transactions.")
+            print("No due recurring entries.")
         else:
-            print(f"Committed {committed} recurring transaction(s).")
+            noun = "entry" if committed == 1 else "entries"
+            print(f"Committed {committed} recurring {noun}.")
     except BeanCycleError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
@@ -51,7 +52,7 @@ def init(
     *,
     definition: Annotated[Path, Parameter(name="--def", help=DEF_HELP)] = Path("cycle_def.bean"),
     out: Annotated[Path, Parameter(name="--out", help=OUT_HELP)] = Path("cycle.bean"),
-    example: Annotated[bool, Parameter(help="Include example recurring transactions.")] = False,
+    example: Annotated[bool, Parameter(help="Include example recurring entries.")] = False,
 ) -> None:
     """Create initial cycle_def.bean and cycle.bean files."""
     try:
@@ -80,21 +81,21 @@ def upcoming(
     out: Annotated[Path, Parameter(name="--out", help=OUT_HELP)] = Path("cycle.bean"),
     until: Annotated[
         date | None,
-        Parameter(help="Show transactions through this date, inclusive."),
+        Parameter(help="Show entries through this date, inclusive."),
     ] = None,
     days: Annotated[
         int | None,
-        Parameter(help="Show transactions through this many days from today."),
+        Parameter(help="Show entries through this many days from today."),
     ] = None,
 ) -> None:
-    """Show recurring transactions that would be added in the upcoming date range."""
+    """Show recurring entries that would be added in the upcoming date range."""
     try:
         through = upcoming_until(until, days)
         plan = create_plan(Paths(main=main_file, definition=definition, cycle=out), today=through)
         print_plan(
             plan.transactions,
             intro=f"Upcoming through {through}.",
-            empty_message=f"No recurring transactions through {through}.",
+            empty_message=f"No recurring entries through {through}.",
         )
     except BeanCycleError as exc:
         print(f"Error: {exc}", file=sys.stderr)
@@ -102,18 +103,18 @@ def upcoming(
 
 
 def print_plan(
-    transactions: list[PlannedTransaction],
+    entries: list[PlannedEntry],
     *,
     intro: str | None = None,
-    empty_message: str = "No due recurring transactions.",
+    empty_message: str = "No due recurring entries.",
 ) -> None:
     if intro is not None:
         print(intro)
-    if not transactions:
+    if not entries:
         print(empty_message)
         return
-    print("Transactions to add:")
-    for item in sorted(transactions, key=lambda value: value.transaction_date):
+    print("Entries to add:")
+    for item in sorted(entries, key=lambda value: value.entry_date):
         print()
         print(item.text.rstrip())
         print(f"# advances template to {item.next_template_date}")
@@ -140,8 +141,8 @@ def upcoming_until(
 
 
 def _definition_template(example: bool) -> str:
-    header = """; BeanCycle recurring transaction definitions.
-; Use standard beancount transactions with flag ! and metadata:
+    header = """; BeanCycle recurring entry definitions.
+; Use standard beancount transactions or balance directives with metadata:
 ;   freq: "w" | "m" | "y"
 ;   day: "last" | "last-n" for monthly/yearly, or mon/tue/... for weekly
 """
@@ -160,6 +161,9 @@ def _definition_template(example: bool) -> str:
   day: "last"
   Assets:Bank:Checking     -1200.00 CNY
   Expenses:Insurance
+
+2026-05-31 balance Assets:Bank:Checking 1000.00 CNY
+  freq: "m"
 """
     )
 

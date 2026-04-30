@@ -1,4 +1,4 @@
-"""Planning and committing recurring beancount transactions."""
+"""Planning and committing recurring beancount entries."""
 
 from __future__ import annotations
 
@@ -8,15 +8,16 @@ from pathlib import Path
 
 from beancycle.cycle_file import (
     DuplicateCandidate,
-    append_transaction,
+    append_entry,
     check_duplicates,
     find_managed_block,
 )
+from beancycle.entries import EntryIdentity, EntryKind, entry_kind
 from beancycle.errors import BeanCycleError
 from beancycle.files import atomic_write, read_text, require_included
 from beancycle.ledger import (
     GeneratedEntry,
-    load_transactions,
+    load_entries,
     validate_fragment,
     validate_generated_entries,
     validate_ledger,
@@ -40,16 +41,43 @@ class Paths:
 
 
 @dataclass(frozen=True)
-class PlannedTransaction:
-    """One transaction BeanCycle plans to add."""
+class PlannedEntry:
+    """One supported entry BeanCycle plans to add."""
 
     template_index: int
-    transaction_date: date
+    entry_date: date
     next_template_date: date
-    payee: str
-    narration: str
+    kind: EntryKind
+    identity: EntryIdentity
     text: str
     source_line: int = 1
+
+    @property
+    def transaction_date(self) -> date:
+        """Compatibility alias for older transaction-oriented callers."""
+        return self.entry_date
+
+
+def PlannedTransaction(
+    *,
+    template_index: int,
+    transaction_date: date,
+    next_template_date: date,
+    payee: str,
+    narration: str,
+    text: str,
+    source_line: int = 1,
+) -> PlannedEntry:
+    """Compatibility constructor for older transaction-oriented callers."""
+    return PlannedEntry(
+        template_index=template_index,
+        entry_date=transaction_date,
+        next_template_date=next_template_date,
+        kind=EntryKind.TRANSACTION,
+        identity=EntryIdentity(kind=EntryKind.TRANSACTION, values=(payee, narration)),
+        text=text,
+        source_line=source_line,
+    )
 
 
 @dataclass(frozen=True)
@@ -58,12 +86,17 @@ class Plan:
 
     paths: Paths
     today: date
-    transactions: list[PlannedTransaction]
+    entries: list[PlannedEntry]
     final_template_dates: dict[int, date]
     original_definition: str
     original_cycle: str
     planned_definition: str
     planned_cycle: str
+
+    @property
+    def transactions(self) -> list[PlannedEntry]:
+        """Compatibility alias for older transaction-oriented callers."""
+        return self.entries
 
 
 def create_plan(paths: Paths, today: date | None = None) -> Plan:
@@ -75,14 +108,14 @@ def create_plan(paths: Paths, today: date | None = None) -> Plan:
     find_managed_block(cycle_content)
 
     templates = parse_templates(definition_content, str(paths.definition))
-    planned = _planned_transactions(templates, run_date)
+    planned = _planned_entries(templates, run_date)
     schedules = _duplicate_schedules(templates, definition_content, paths.definition)
     candidates = _duplicate_candidates(planned, templates, definition_content, paths.definition)
-    check_duplicates(load_transactions(paths.main), candidates, schedules)
+    check_duplicates(load_entries(paths.main), candidates, schedules)
 
     generated_fragment = "\n\n".join(item.text.rstrip() for item in planned)
     if generated_fragment:
-        validate_fragment(generated_fragment + "\n", "generated cycle transactions")
+        validate_fragment(generated_fragment + "\n", "generated cycle entries")
         validate_generated_entries(
             paths.main,
             [
@@ -99,13 +132,13 @@ def create_plan(paths: Paths, today: date | None = None) -> Plan:
     validate_fragment(planned_definition, str(paths.definition))
     planned_cycle = cycle_content
     for item in planned:
-        planned_cycle = append_transaction(planned_cycle, item.text)
+        planned_cycle = append_entry(planned_cycle, item.text)
     validate_ledger(paths.main)
 
     return Plan(
         paths=paths,
         today=run_date,
-        transactions=planned,
+        entries=planned,
         final_template_dates=final_dates,
         original_definition=definition_content,
         original_cycle=cycle_content,
@@ -120,7 +153,7 @@ def commit_plan(plan: Plan) -> int:
     definition_baseline = plan.original_definition
     cycle_baseline = plan.original_cycle
     per_template_dates: dict[int, date] = {}
-    for item in plan.transactions:
+    for item in plan.entries:
         current_definition = read_text(plan.paths.definition)
         current_cycle = read_text(plan.paths.cycle)
         if current_definition != definition_baseline or current_cycle != cycle_baseline:
@@ -132,7 +165,7 @@ def commit_plan(plan: Plan) -> int:
         before_cycle = current_cycle
         per_template_dates[item.template_index] = item.next_template_date
         next_definition = replace_template_dates(current_definition, per_template_dates)
-        next_cycle = append_transaction(current_cycle, item.text)
+        next_cycle = append_entry(current_cycle, item.text)
         try:
             atomic_write(plan.paths.cycle, next_cycle)
             atomic_write(plan.paths.definition, next_definition)
@@ -149,20 +182,20 @@ def commit_plan(plan: Plan) -> int:
     return committed
 
 
-def _planned_transactions(templates: list[Template], today: date) -> list[PlannedTransaction]:
-    planned: list[PlannedTransaction] = []
+def _planned_entries(templates: list[Template], today: date) -> list[PlannedEntry]:
+    planned: list[PlannedEntry] = []
     for template in templates:
         validate_schedule(template.freq, template.day)
         current = template.date
         while current <= today:
             following = next_date(current, template.freq, template.day)
             planned.append(
-                PlannedTransaction(
+                PlannedEntry(
                     template_index=template.index,
-                    transaction_date=current,
+                    entry_date=current,
                     next_template_date=following,
-                    payee=template.payee,
-                    narration=template.narration,
+                    kind=entry_kind(template.entry),
+                    identity=template.identity,
                     text=replace_block_date(template.text, current),
                     source_line=template.start_line,
                 )
@@ -178,10 +211,9 @@ def _duplicate_schedules(
 ) -> list[DuplicateCandidate]:
     return [
         DuplicateCandidate(
-            transaction_date=template.date,
+            entry_date=template.date,
             freq=template.freq,
-            payee=template.payee,
-            narration=template.narration,
+            identity=template.identity,
             anchor=template.date,
             source=str(definition_path),
             line=_line_number(definition_content, template.start),
@@ -191,17 +223,16 @@ def _duplicate_schedules(
 
 
 def _duplicate_candidates(
-    planned: list[PlannedTransaction],
+    planned: list[PlannedEntry],
     templates: list[Template],
     definition_content: str,
     definition_path: Path,
 ) -> list[DuplicateCandidate]:
     return [
         DuplicateCandidate(
-            transaction_date=item.transaction_date,
+            entry_date=item.entry_date,
             freq=template.freq,
-            payee=template.payee,
-            narration=template.narration,
+            identity=template.identity,
             anchor=template.date,
             source=str(definition_path),
             line=_line_number(definition_content, template.start),

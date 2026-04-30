@@ -7,12 +7,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from beancount.core.data import Transaction
+from beancount.core.data import Balance, Transaction
 from beancount.loader import load_file, load_string  # pyright: ignore[reportUnknownVariableType]
 from beancount.ops import validation
 from beancount.parser import parser
 
-from beancycle.cycle_file import ManagedTransaction
+from beancycle.cycle_file import ManagedEntry
+from beancycle.entries import SupportedEntry, supported_entries
 from beancycle.errors import BeanCycleError
 
 LoadString = Callable[[str], tuple[list[Any], list[Any], Any]]
@@ -56,7 +57,7 @@ def validate_generated_entries(path: Path, generated: list[GeneratedEntry]) -> N
     if meaningful_errors:
         raise BeanCycleError(
             "Generated beancount entries are invalid in "
-            f"generated cycle transactions:\n{_format_beancount_errors(meaningful_errors)}"
+            f"generated cycle entries:\n{_format_beancount_errors(meaningful_errors)}"
         )
 
     generated_entries = _with_generated_sources(generated_entries, generated)
@@ -70,22 +71,24 @@ def validate_generated_entries(path: Path, generated: list[GeneratedEntry]) -> N
         )
 
 
-def load_transactions(path: Path) -> list[ManagedTransaction]:
-    """Load all transactions from a complete beancount ledger."""
+def load_entries(path: Path) -> list[ManagedEntry]:
+    """Load all supported entries from a complete beancount ledger."""
     entries, errors, _options = load_file(str(path))
     if errors:
         raise BeanCycleError(
             f"Beancount validation failed for {path}:\n{_format_beancount_errors(errors)}"
         )
     return [
-        ManagedTransaction(
-            transaction=entry,
+        ManagedEntry(
+            entry=entry,
             source=_entry_source(entry, path),
             line=_entry_line(entry),
         )
-        for entry in entries
-        if isinstance(entry, Transaction)
+        for entry in supported_entries(entries)
     ]
+
+
+load_transactions = load_entries
 
 
 def validate_fragment(content: str, source_name: str) -> None:
@@ -98,7 +101,7 @@ def validate_fragment(content: str, source_name: str) -> None:
         )
 
 
-def _entry_source(entry: Transaction, fallback: Path) -> str:
+def _entry_source(entry: SupportedEntry, fallback: Path) -> str:
     filename = entry.meta.get("filename")
     if isinstance(filename, str):
         return _display_path(Path(filename))
@@ -113,7 +116,7 @@ def _display_path(path: Path) -> str:
     return f"./{relative.as_posix()}"
 
 
-def _entry_line(entry: Transaction) -> int:
+def _entry_line(entry: SupportedEntry) -> int:
     line = entry.meta.get("lineno")
     if isinstance(line, int):
         return line
@@ -137,15 +140,21 @@ def _format_beancount_error(error: object) -> str:
 
 
 def _with_generated_sources(entries: list[Any], sources: list[GeneratedEntry]) -> list[Any]:
-    source_by_transaction = iter(sources)
+    source_by_entry = iter(sources)
     updated: list[Any] = []
     for entry in entries:
-        if isinstance(entry, Transaction):
-            source = next(source_by_transaction)
-            updated.append(_with_transaction_source(entry, source))
+        if isinstance(entry, (Transaction, Balance)):
+            source = next(source_by_entry)
+            updated.append(_with_generated_source(entry, source))
         else:
             updated.append(entry)
     return updated
+
+
+def _with_generated_source(entry: SupportedEntry, source: GeneratedEntry) -> SupportedEntry:
+    if isinstance(entry, Transaction):
+        return _with_transaction_source(entry, source)
+    return _with_simple_entry_source(entry, source)
 
 
 def _with_transaction_source(transaction: Transaction, source: GeneratedEntry) -> Transaction:
@@ -161,6 +170,13 @@ def _with_transaction_source(transaction: Transaction, source: GeneratedEntry) -
         for posting in transaction.postings
     ]
     return transaction._replace(meta=meta, postings=postings)
+
+
+def _with_simple_entry_source(entry: Balance, source: GeneratedEntry) -> Balance:
+    meta = dict(entry.meta)
+    meta["filename"] = source.source
+    meta["lineno"] = source.line
+    return entry._replace(meta=meta)
 
 
 def _with_posting_source(

@@ -35,6 +35,33 @@ def write_ledger(tmp_path: Path, *, include_cycle: bool = True) -> Paths:
     return Paths(main=main, definition=cycle_def, cycle=cycle)
 
 
+def write_balance_ledger(tmp_path: Path, *, definition: str | None = None) -> Paths:
+    main = tmp_path / "main.bean"
+    cycle_def = tmp_path / "cycle_def.bean"
+    cycle = tmp_path / "cycle.bean"
+    main.write_text(
+        "\n".join(
+            [
+                'option "operating_currency" "CNY"',
+                "2026-01-01 open Assets:Bank:Checking",
+                "2026-01-01 open Assets:Bank:Savings",
+                'include "cycle.bean"',
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    cycle_def.write_text(
+        definition
+        or """2026-05-05 balance Assets:Bank:Checking 0.00 CNY
+  freq: "m"
+""",
+        encoding="utf-8",
+    )
+    cycle.write_text("pushtag #beancycle\n\npoptag #beancycle\n", encoding="utf-8")
+    return Paths(main=main, definition=cycle_def, cycle=cycle)
+
+
 def test_create_plan_generates_due_transactions(tmp_path: Path) -> None:
     paths = write_ledger(tmp_path)
     plan = create_plan(paths, today=date(2026, 7, 4))
@@ -89,6 +116,34 @@ def test_commit_plan_writes_cycle_and_advances_definition(tmp_path: Path) -> Non
     assert "2026-06-05" in paths.definition.read_text(encoding="utf-8")
 
 
+def test_create_plan_generates_due_balance_entries(tmp_path: Path) -> None:
+    paths = write_balance_ledger(tmp_path)
+
+    plan = create_plan(paths, today=date(2026, 7, 4))
+
+    assert [item.entry_date for item in plan.entries] == [
+        date(2026, 5, 5),
+        date(2026, 6, 5),
+    ]
+    assert "2026-06-05 balance Assets:Bank:Checking 0.00 CNY" in plan.planned_cycle
+    assert "2026-07-05 balance Assets:Bank:Checking 0.00 CNY" in plan.planned_definition
+
+
+def test_commit_plan_writes_balance_and_advances_definition(tmp_path: Path) -> None:
+    paths = write_balance_ledger(tmp_path)
+    plan = create_plan(paths, today=date(2026, 5, 6))
+
+    committed = commit_plan(plan)
+
+    assert committed == 1
+    assert "2026-05-05 balance Assets:Bank:Checking 0.00 CNY" in paths.cycle.read_text(
+        encoding="utf-8"
+    )
+    assert "2026-06-05 balance Assets:Bank:Checking 0.00 CNY" in paths.definition.read_text(
+        encoding="utf-8"
+    )
+
+
 def test_create_plan_rejects_generated_transaction_with_unknown_account(tmp_path: Path) -> None:
     paths = write_ledger(tmp_path)
     paths.definition.write_text(
@@ -100,6 +155,26 @@ def test_create_plan_rejects_generated_transaction_with_unknown_account(tmp_path
   Expenses:Living:Utilities
 """,
         encoding="utf-8",
+    )
+
+    with pytest.raises(BeanCycleError) as exc_info:
+        create_plan(paths, today=date(2026, 5, 6))
+
+    message = str(exc_info.value)
+    assert "Generated beancount entries are invalid against" in message
+    assert f"{paths.definition}:3" in message
+    assert "./<string>" not in message
+    assert "Assets:Bank:Missing" in message
+
+
+def test_create_plan_rejects_generated_balance_with_unknown_account(tmp_path: Path) -> None:
+    paths = write_balance_ledger(
+        tmp_path,
+        definition="""; definitions
+
+2026-05-05 balance Assets:Bank:Missing 0.00 CNY
+  freq: "m"
+""",
     )
 
     with pytest.raises(BeanCycleError) as exc_info:
@@ -159,7 +234,7 @@ poptag #beancycle
         create_plan(paths, today=date(2026, 4, 30))
 
     message = str(exc_info.value)
-    assert "Duplicate existing transactions in ledger:" in message
+    assert "Duplicate existing entries in ledger:" in message
     assert f'{paths.cycle}:3 2026-04-05 * "Example Utility" "Monthly utility bill"' in message
     assert f"{paths.cycle}:8" in message
     assert f'{paths.cycle}:8 2026-04-06 * "Example Utility" "Monthly utility bill"' in message
@@ -240,5 +315,117 @@ def test_manual_transaction_in_main_fails_generated_duplicate_check(tmp_path: Pa
 
     message = str(exc_info.value)
     assert f"{paths.main}:4" in message
-    assert "duplicates an existing ledger transaction" in message
+    assert "duplicates an existing ledger entry" in message
     assert f"(generated from {paths.definition}:1)" in message
+
+
+def test_existing_balance_in_cycle_blocks_duplicate_generation(tmp_path: Path) -> None:
+    paths = write_balance_ledger(tmp_path)
+    paths.cycle.write_text(
+        """pushtag #beancycle
+
+2026-05-05 balance Assets:Bank:Checking 0.00 CNY
+  freq: "m"
+
+poptag #beancycle
+""",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(BeanCycleError) as exc_info:
+        create_plan(paths, today=date(2026, 5, 6))
+
+    message = str(exc_info.value)
+    assert f"{paths.cycle}:3" in message
+    assert "`2026-05-05 balance Assets:Bank:Checking CNY`" in message
+
+
+def test_duplicate_existing_balances_fail_without_due_candidates(tmp_path: Path) -> None:
+    paths = write_balance_ledger(
+        tmp_path,
+        definition="""2026-06-05 balance Assets:Bank:Checking 0.00 CNY
+  freq: "m"
+""",
+    )
+    paths.cycle.write_text(
+        """pushtag #beancycle
+
+2026-05-05 balance Assets:Bank:Checking 0.00 CNY
+  freq: "m"
+
+2026-05-06 balance Assets:Bank:Checking 0.00 CNY
+
+poptag #beancycle
+""",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(BeanCycleError) as exc_info:
+        create_plan(paths, today=date(2026, 5, 30))
+
+    message = str(exc_info.value)
+    assert "Duplicate existing entries in ledger:" in message
+    assert f"{paths.cycle}:3 2026-05-05 balance Assets:Bank:Checking CNY" in message
+    assert f"{paths.cycle}:6 2026-05-06 balance Assets:Bank:Checking CNY" in message
+
+
+def test_manual_balance_in_main_blocks_duplicate_generation(tmp_path: Path) -> None:
+    paths = write_balance_ledger(tmp_path)
+    paths.main.write_text(
+        "\n".join(
+            [
+                'option "operating_currency" "CNY"',
+                "2026-01-01 open Assets:Bank:Checking",
+                "2026-05-05 balance Assets:Bank:Checking 0.00 CNY",
+                'include "cycle.bean"',
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(BeanCycleError) as exc_info:
+        create_plan(paths, today=date(2026, 5, 6))
+
+    message = str(exc_info.value)
+    assert f"{paths.main}:3" in message
+    assert "duplicates an existing ledger entry" in message
+
+
+def test_balance_identity_ignores_amount_but_keeps_account_and_currency(tmp_path: Path) -> None:
+    paths = write_balance_ledger(
+        tmp_path,
+        definition="""2026-05-05 balance Assets:Bank:Checking 0.00 CNY
+  freq: "m"
+
+2026-05-05 balance Assets:Bank:Checking 0.00 USD
+  freq: "m"
+
+2026-05-05 balance Assets:Bank:Savings 0.00 CNY
+  freq: "m"
+""",
+    )
+
+    plan = create_plan(paths, today=date(2026, 5, 6))
+
+    assert len(plan.entries) == 3
+
+
+def test_duplicate_generated_balances_fail_before_writing(tmp_path: Path) -> None:
+    paths = write_balance_ledger(
+        tmp_path,
+        definition="""2026-05-05 balance Assets:Bank:Checking 0.00 CNY
+  freq: "m"
+
+2026-05-06 balance Assets:Bank:Checking 10.00 CNY
+  freq: "m"
+""",
+    )
+
+    with pytest.raises(BeanCycleError) as exc_info:
+        create_plan(paths, today=date(2026, 5, 6))
+
+    message = str(exc_info.value)
+    assert "generated entries contain duplicate" in message
+    assert "`2026-05-06 balance Assets:Bank:Checking CNY`" in message
+    assert paths.cycle.read_text(encoding="utf-8") == "pushtag #beancycle\n\npoptag #beancycle\n"

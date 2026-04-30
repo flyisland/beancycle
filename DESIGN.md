@@ -3,10 +3,10 @@
 **Purpose**
 
 *For users (README):*
-> BeanCycle is a CLI tool for [beancount](https://github.com/beancount/beancount) users to manage recurring transactions — such as monthly utility bills, credit card payments, or annual insurance premiums. Instead of manually copying repetitive entries every month, you define each recurring transaction once in a `cycle_def.bean` file using standard beancount syntax, and BeanCycle will automatically generate the due entries, validate them against your ledger, and advance the schedule to the next cycle.
+> BeanCycle is a CLI tool for [beancount](https://github.com/beancount/beancount) users to manage recurring entries — such as monthly utility bills, credit card payments, annual insurance premiums, or periodic balance assertions. Instead of manually copying repetitive entries every month, you define each recurring transaction or balance once in a `cycle_def.bean` file using standard beancount syntax, and BeanCycle will automatically generate the due entries, validate them against your ledger, and advance the schedule to the next cycle.
 
 *For developers (docstring):*
-> BeanCycle automates the generation of periodic beancount transactions defined in a cycle definition file. It reads recurring transaction templates (with frequency metadata), generates all due entries up to today, validates the resulting ledger in-process with beancount's parser and validation APIs, and updates the definition file's dates to the next scheduled occurrence.
+> BeanCycle automates the generation of periodic beancount entries defined in a cycle definition file. It reads recurring transaction and balance templates (with frequency metadata), generates all due entries up to today, validates the resulting ledger in-process with beancount's parser and validation APIs, and updates the definition file's dates to the next scheduled occurrence.
 
 ---
 
@@ -24,7 +24,7 @@ beancycle upcoming [--main main.bean] [--def cycle_def.bean] [--out cycle.bean] 
 
 - 生成空白 `cycle_def.bean`（带语法注释说明）
 - 同时生成合法的空白 `cycle.bean`，内容包含且只包含一个 `pushtag #beancycle` / `poptag #beancycle` 管理区块
-- `--example` 时附带示例交易
+- `--example` 时附带示例条目
 - 任一目标文件已存在则报错退出，提示用户先备份
 - 成功后提示用户需要在 `main.bean` 中加入 `include "cycle.bean"`
 
@@ -32,7 +32,7 @@ beancycle upcoming [--main main.bean] [--def cycle_def.bean] [--out cycle.bean] 
 
 **cycle_def.bean 语法**
 
-标准 beancount transaction，flag 用 `!`，支持以下 metadata：
+标准 beancount transaction（flag 用 `!`）或 `balance` directive，支持以下 metadata：
 
 - `freq`：周期频率，取值 `"w"`（每周）、`"m"`（每月）、`"y"`（每年）
 - `day`（可选）：覆盖日期计算
@@ -52,6 +52,9 @@ beancycle upcoming [--main main.bean] [--def cycle_def.bean] [--out cycle.bean] 
   day: "last"
   Assets:Bank:Checking     -1200.00 CNY
   Expenses:Insurance
+
+2026-05-31 balance Assets:Bank:Checking 1000.00 CNY
+  freq: "m"
 ```
 
 ---
@@ -65,24 +68,24 @@ plan 阶段：
 确认 main.bean 直接或间接 include 了 cycle.bean，否则报错退出
 读取 main.bean、cycle_def.bean、cycle.bean
 检查 cycle.bean 中的 #beancycle 管理区块是否存在且结构合法
-生成所有到今天为止应补齐的交易
-使用 beancount loader 读取 `main.bean` 的完整 include 后账本，检查与 BeanCycle 模板相关的重复交易
-在内存中把新增交易加入 cycle.bean 对应内容
+生成所有到今天为止应补齐的 entries
+使用 beancount loader 读取 `main.bean` 的完整 include 后账本，检查与 BeanCycle 模板相关的重复 entries
+在内存中把新增 entries 加入 cycle.bean 对应内容
 在内存中生成更新后的 cycle_def.bean 内容
 使用 beancount loader 校验当前完整账本
-使用 beancount loader/parser 校验生成交易片段和更新后的 cycle_def.bean 片段可解析
+使用 beancount loader/parser 校验生成 entry 片段和更新后的 cycle_def.bean 片段可解析
 
 如果 plan 阶段失败：
     打印可控、面向用户的错误信息
     不修改 cycle.bean 或 cycle_def.bean
 
 如果 --dry-run：
-    输出将要新增的交易，以及每条模板交易将推进到的下一次日期
+    输出将要新增的 entries，以及每条模板 entry 将推进到的下一次日期
     不修改 cycle.bean 或 cycle_def.bean
 
 如果实际执行：
-    按计划中的生成交易逐条提交
-    每提交一条交易时，只写入该交易和对应模板交易的新日期
+    按计划中的生成 entries 逐条提交
+    每提交一条 entry 时，只写入该 entry 和对应模板 entry 的新日期
     写入前保存本次提交涉及文件的原始内容，并检查文件自 plan 阶段后未被外部修改
     对 cycle.bean 和 cycle_def.bean 分别使用临时文件 + rename 做逐文件原子替换
     重新读取磁盘文件，并再次使用 beancount loader 校验真实完整账本
@@ -95,11 +98,11 @@ plan 阶段：
 **账本校验策略**
 
 - plan 阶段调用 beancount `loader.load_file(main.bean)` 校验当前真实完整账本
-- plan 阶段调用 beancount `loader.load_string()` 或 parser API 校验本次生成的交易片段可解析
+- plan 阶段调用 beancount `loader.load_string()` 或 parser API 校验本次生成的 entry 片段可解析
 - plan 阶段调用 beancount `loader.load_string()` 或 parser API 校验更新后的 `cycle_def.bean` 内容可解析为合法模板
 - plan 阶段由 BeanCycle 自己完成 include 检查、管理区块检查和重复检查
 - dry-run 不创建影子文件，也不承诺提前证明写入后的完整账本一定可加载
-- 提交阶段每写入一条交易后，重新读取真实磁盘文件并调用 `loader.load_file(main.bean)` 校验真实完整账本
+- 提交阶段每写入一条 entry 后，重新读取真实磁盘文件并调用 `loader.load_file(main.bean)` 校验真实完整账本
 - 如果写入后的真实完整账本校验失败，立即恢复本次提交前保存的 `cycle.bean` 和 `cycle_def.bean` 内容；已经成功提交并通过校验的前序交易保留
 
 ---
@@ -118,12 +121,12 @@ plan 阶段：
 
 **cycle.bean 格式**
 
-- BeanCycle 生成的交易保留模板中的 `freq` 和 `day` metadata
-- `cycle.bean` 中由 BeanCycle 管理的交易放在 `pushtag #beancycle` / `poptag #beancycle` 区块内
+- BeanCycle 生成的 entries 保留模板中的 `freq` 和 `day` metadata
+- `cycle.bean` 中由 BeanCycle 管理的 entries 放在 `pushtag #beancycle` / `poptag #beancycle` 区块内
 - `cycle.bean` 必须已存在，且必须包含且只包含一个完整的 `pushtag #beancycle` / `poptag #beancycle` 管理区块
 - 如果 `cycle.bean` 缺失、管理区块缺失、存在多个管理区块、只有 `pushtag` 没有 `poptag`、只有 `poptag` 没有 `pushtag`、管理区块嵌套，或 tag 顺序非法，BeanCycle 在 plan 阶段报错退出，不尝试自动修复
-- BeanCycle 只向合法管理区块内追加生成交易，不修改管理区块外的用户内容
-- 管理区块检查通过后，新增交易插入到 `poptag #beancycle` 前方
+- BeanCycle 只向合法管理区块内追加生成 entries，不修改管理区块外的用户内容
+- 管理区块检查通过后，新增 entries 插入到 `poptag #beancycle` 前方
 
 ```beancount
 pushtag #beancycle
@@ -141,13 +144,17 @@ poptag #beancycle
 **重复检查与幂等性**
 
 - 完整账本中同一个日期范围内，payee 和 narration 相同且匹配 BeanCycle 模板的交易只能有一个
+- 完整账本中同一个日期范围内，account 和 currency 相同且匹配 BeanCycle 模板的 balance 只能有一个
 - “同一个周期”按模板交易的 `freq` 和生成日期判断：周周期按该模板日期起算的 7 天窗口，月周期按同一年月，年周期按同一年
 - 重复匹配只检查 payee、narration 和日期范围，不比较 posting、金额、币种或 metadata
+- balance 重复匹配只检查 account、currency 和日期范围，不比较 balance 金额、tolerance、diff amount 或 metadata
 - 如果准备生成的交易与完整账本中的已有交易重复，BeanCycle 在 plan 阶段报错退出，不写入交易，也不推进对应模板日期
+- 如果准备生成的 balance 与完整账本中的已有 balance 重复，BeanCycle 在 plan 阶段报错退出，不写入 balance，也不推进对应模板日期
 - 如果完整账本中同一个日期范围内存在多条 payee 和 narration 相同且匹配 BeanCycle 模板的交易，BeanCycle 在 plan 阶段报错退出，提示用户手动清理后再运行
-- 重复交易错误信息必须包含可定位的 `文件名:行号`；涉及生成交易时，还应指出来源 `cycle_def.bean:行号`
+- 重复 entry 错误信息必须包含可定位的 `文件名:行号`；涉及生成 entry 时，还应指出来源 `cycle_def.bean:行号`
 - 重复交易错误信息中的交易标识使用可复制搜索的 beancount 首行格式，并用反引号分隔，例如 `` `2026-04-28 ! "Example Employer" "Monthly payroll"` ``
-- 普通运行只在 plan 阶段所有校验通过后进入提交阶段；提交阶段按交易逐条写入和校验，单条提交失败时撤销该条提交并退出
+- 重复 balance 错误信息中的标识使用 account + currency 的 beancount 首行近似格式，并省略金额，例如 `` `2026-03-22 balance Liabilities:CreditCard:Example CNY` ``
+- 普通运行只在 plan 阶段所有校验通过后进入提交阶段；提交阶段按 entry 逐条写入和校验，单条提交失败时撤销该条提交并退出
 
 ---
 
@@ -157,7 +164,7 @@ poptag #beancycle
 - `freq: "y"`：按年推进
 - `freq: "w"`：加七天
 - `day` 字段优先级高于原始日期天数
-- 未设置 `day` 时，按当前交易日期推进；目标月或目标年无对应日则取该月最后一天
+- 未设置 `day` 时，按当前模板日期推进；目标月或目标年无对应日则取该月最后一天
 - 设置 `day: "last"` 或 `day: "last-n"` 时，每次推进后重新按目标月计算日期，因此不会从 1 月 31 日漂移成 3 月 28 日这类结果
 - 设置星期 `day` 时只允许 `freq: "w"`；每次推进到下一周指定星期
 
@@ -167,20 +174,20 @@ poptag #beancycle
 
 - `--dry-run` 绝对不能修改任何文件，包括 `cycle.bean` 和 `cycle_def.bean`
 - dry-run 执行完整 plan 阶段，包括当前完整账本校验、include 检查、管理区块检查、生成计划、生成片段解析检查和重复检查
-- dry-run 输出将要新增的 beancount 交易块，以及 `cycle_def.bean` 中每条模板交易将推进到的下一次日期；不要额外打印与交易首行重复的摘要标题
+- dry-run 输出将要新增的 beancount entry 块，以及 `cycle_def.bean` 中每条模板 entry 将推进到的下一次日期；不要额外打印与 entry 首行重复的摘要标题
 - 实际执行复用同一个 plan 阶段；只有 plan 成功后才进入写文件的 commit 阶段
 
 ---
 
 **upcoming 子命令**
 
-- `upcoming` 显示接下来一段时间内 BeanCycle 将要添加的交易，不修改任何文件
+- `upcoming` 显示接下来一段时间内 BeanCycle 将要添加的 entries，不修改任何文件
 - 默认截止日期为今天起一个日历月，等价于使用现有日期推进规则计算 `next_date(today, "m")`
 - `--until YYYY-MM-DD` 指定包含该日期在内的截止日期
 - `--days N` 指定从今天起 N 天后的截止日期，N 必须大于或等于 0
 - `--until` 和 `--days` 互斥，同时传入时报错退出
 - `--until` 早于今天时报错退出，避免把 upcoming 用成历史查询
-- 输出复用 dry-run 的交易块格式，并显示模板将推进到的下一次日期
+- 输出复用 dry-run 的 entry 块格式，并显示模板将推进到的下一次日期
 - 实现复用同一个 plan 阶段，只是把 plan 的截止日期从今天改为 upcoming 截止日期
 
 ---
