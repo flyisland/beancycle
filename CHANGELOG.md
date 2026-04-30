@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0 - 2026-04-30
+
 ### Added
 
 - Implemented the `beancycle` CLI for planning and committing recurring beancount

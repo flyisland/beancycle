@@ -12,6 +12,14 @@ the next scheduled date.
 
 ## Setup
 
+Install as a CLI tool:
+
+```bash
+uv tool install beancycle
+```
+
+Or install from a local checkout for development:
+
 ```bash
 uv sync
 ```
@@ -114,3 +122,7 @@ uv run ruff format .
 uv run ruff check .
 uv run pyright .
 ```
+
+## License
+
+BeanCycle is distributed under the MIT License.
