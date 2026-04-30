@@ -66,7 +66,7 @@ plan 阶段：
 读取 main.bean、cycle_def.bean、cycle.bean
 检查 cycle.bean 中的 #beancycle 管理区块是否存在且结构合法
 生成所有到今天为止应补齐的交易
-检查重复交易
+使用 beancount loader 读取 `main.bean` 的完整 include 后账本，检查与 BeanCycle 模板相关的重复交易
 在内存中把新增交易加入 cycle.bean 对应内容
 在内存中生成更新后的 cycle_def.bean 内容
 使用 beancount loader 校验当前完整账本
@@ -140,11 +140,11 @@ poptag #beancycle
 
 **重复检查与幂等性**
 
-- `cycle.bean` 中同一个日期范围内，payee 和 narration 相同的交易只能有一个
+- 完整账本中同一个日期范围内，payee 和 narration 相同且匹配 BeanCycle 模板的交易只能有一个
 - “同一个周期”按模板交易的 `freq` 和生成日期判断：周周期按该模板日期起算的 7 天窗口，月周期按同一年月，年周期按同一年
 - 重复匹配只检查 payee、narration 和日期范围，不比较 posting、金额、币种或 metadata
-- 如果准备生成的交易与已有交易重复，BeanCycle 在 plan 阶段报错退出，不写入交易，也不推进对应模板日期
-- 如果同一个日期范围内存在多条 payee 和 narration 相同的交易，BeanCycle 在 plan 阶段报错退出，提示用户手动清理后再运行
+- 如果准备生成的交易与完整账本中的已有交易重复，BeanCycle 在 plan 阶段报错退出，不写入交易，也不推进对应模板日期
+- 如果完整账本中同一个日期范围内存在多条 payee 和 narration 相同且匹配 BeanCycle 模板的交易，BeanCycle 在 plan 阶段报错退出，提示用户手动清理后再运行
 - 重复交易错误信息必须包含可定位的 `文件名:行号`；涉及生成交易时，还应指出来源 `cycle_def.bean:行号`
 - 重复交易错误信息中的交易标识使用可复制搜索的 beancount 首行格式，并用反引号分隔，例如 `` `2026-04-28 ! "Example Employer" "Monthly payroll"` ``
 - 普通运行只在 plan 阶段所有校验通过后进入提交阶段；提交阶段按交易逐条写入和校验，单条提交失败时撤销该条提交并退出

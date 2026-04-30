@@ -27,9 +27,10 @@ class ManagedBlock:
 
 @dataclass(frozen=True)
 class ManagedTransaction:
-    """A parsed transaction from cycle.bean with its original line number."""
+    """A parsed existing transaction with its source location."""
 
     transaction: Transaction
+    source: str
     line: int
 
 
@@ -98,7 +99,7 @@ def append_transaction(content: str, transaction_text: str) -> str:
     return content[: block.pop_start] + insertion + content[block.pop_start :]
 
 
-def managed_transactions(content: str) -> list[ManagedTransaction]:
+def managed_transactions(content: str, source_name: str = "cycle.bean") -> list[ManagedTransaction]:
     """Parse transactions inside the managed block."""
     block = find_managed_block(content)
     managed_text = content[block.push_end : block.pop_start]
@@ -108,7 +109,11 @@ def managed_transactions(content: str) -> list[ManagedTransaction]:
         raise BeanCycleError(f"Cannot parse existing cycle.bean managed block: {first.message}")
     line_offset = content.count("\n", 0, block.push_end)
     return [
-        ManagedTransaction(transaction=entry, line=line_offset + _entry_line(entry))
+        ManagedTransaction(
+            transaction=entry,
+            source=source_name,
+            line=line_offset + _entry_line(entry),
+        )
         for entry in entries
         if isinstance(entry, Transaction)
     ]
@@ -118,19 +123,17 @@ def check_duplicates(
     existing: list[ManagedTransaction],
     candidates: list[DuplicateCandidate],
     schedules: list[DuplicateCandidate],
-    cycle_source: str,
 ) -> None:
     """Check duplicate recurring transactions by period, payee, and narration."""
-    check_existing_duplicates(existing, schedules, cycle_source)
-    check_generated_duplicates(existing, candidates, cycle_source)
+    check_existing_duplicates(existing, schedules)
+    check_generated_duplicates(existing, candidates)
 
 
 def check_existing_duplicates(
     existing: list[ManagedTransaction],
     schedules: list[DuplicateCandidate],
-    cycle_source: str,
 ) -> None:
-    """Check existing cycle.bean transactions for duplicate recurring periods."""
+    """Check existing ledger transactions for duplicate recurring periods."""
     existing_by_period: dict[
         tuple[str, str, tuple[int, int, int] | tuple[int, int]], list[ManagedTransaction]
     ] = {}
@@ -147,18 +150,15 @@ def check_existing_duplicates(
             duplicates = existing_by_period.setdefault(key, [])
             duplicates.append(existing_item)
             if len(duplicates) > 1:
-                locations = [
-                    _existing_transaction_location(cycle_source, item) for item in duplicates
-                ]
+                locations = [_existing_transaction_location(item) for item in duplicates]
                 raise BeanCycleError(
-                    "Duplicate existing transactions in cycle.bean:\n" + "\n".join(locations)
+                    "Duplicate existing transactions in ledger:\n" + "\n".join(locations)
                 )
 
 
 def check_generated_duplicates(
     existing: list[ManagedTransaction],
     candidates: list[DuplicateCandidate],
-    cycle_source: str,
 ) -> None:
     """Check generated candidates against existing and other generated transactions."""
     for existing_item in existing:
@@ -173,9 +173,9 @@ def check_generated_duplicates(
                     candidate.transaction_date, candidate.payee, candidate.narration
                 )
                 raise BeanCycleError(
-                    f"{cycle_source}:{existing_item.line}: generated transaction for "
+                    f"{existing_item.source}:{existing_item.line}: generated transaction for "
                     f"{_format_transaction_header(header)} "
-                    "duplicates an existing cycle.bean transaction "
+                    "duplicates an existing ledger transaction "
                     f"(generated from {candidate.source}:{candidate.line})."
                 )
 
@@ -197,7 +197,7 @@ def check_generated_duplicates(
         seen_candidates.add(key)
 
 
-def _existing_transaction_location(cycle_source: str, item: ManagedTransaction) -> str:
+def _existing_transaction_location(item: ManagedTransaction) -> str:
     value = item.transaction
     header = _transaction_header_with_flag(
         value.date,
@@ -205,7 +205,7 @@ def _existing_transaction_location(cycle_source: str, item: ManagedTransaction) 
         value.payee or "",
         value.narration or "",
     )
-    return f"{cycle_source}:{item.line} {header}"
+    return f"{item.source}:{item.line} {header}"
 
 
 def _format_transaction_header(header: str) -> str:

@@ -136,7 +136,34 @@ poptag #beancycle
         create_plan(paths, today=date(2026, 4, 30))
 
     message = str(exc_info.value)
-    assert "Duplicate existing transactions in cycle.bean:" in message
+    assert "Duplicate existing transactions in ledger:" in message
     assert f'{paths.cycle}:3 2026-04-05 * "Example Utility" "Monthly utility bill"' in message
     assert f"{paths.cycle}:8" in message
     assert f'{paths.cycle}:8 2026-04-06 * "Example Utility" "Monthly utility bill"' in message
+
+
+def test_manual_transaction_in_main_fails_generated_duplicate_check(tmp_path: Path) -> None:
+    paths = write_ledger(tmp_path)
+    paths.main.write_text(
+        "\n".join(
+            [
+                'option "operating_currency" "CNY"',
+                "2026-01-01 open Assets:Bank:Checking CNY",
+                "2026-01-01 open Expenses:Living:Utilities CNY",
+                '2026-05-05 * "Example Utility" "Monthly utility bill"',
+                "  Assets:Bank:Checking        -30.00 CNY",
+                "  Expenses:Living:Utilities",
+                'include "cycle.bean"',
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(BeanCycleError) as exc_info:
+        create_plan(paths, today=date(2026, 5, 6))
+
+    message = str(exc_info.value)
+    assert f"{paths.main}:4" in message
+    assert "duplicates an existing ledger transaction" in message
+    assert f"(generated from {paths.definition}:1)" in message

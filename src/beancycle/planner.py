@@ -11,11 +11,10 @@ from beancycle.cycle_file import (
     append_transaction,
     check_duplicates,
     find_managed_block,
-    managed_transactions,
 )
 from beancycle.errors import BeanCycleError
 from beancycle.files import atomic_write, read_text, require_included
-from beancycle.ledger import validate_fragment, validate_ledger
+from beancycle.ledger import load_transactions, validate_fragment, validate_ledger
 from beancycle.schedule import next_date, validate_schedule
 from beancycle.templates import (
     Template,
@@ -72,7 +71,7 @@ def create_plan(paths: Paths, today: date | None = None) -> Plan:
     planned = _planned_transactions(templates, run_date)
     schedules = _duplicate_schedules(templates, definition_content, paths.definition)
     candidates = _duplicate_candidates(planned, templates, definition_content, paths.definition)
-    check_duplicates(managed_transactions(cycle_content), candidates, schedules, str(paths.cycle))
+    check_duplicates(load_transactions(paths.main), candidates, schedules)
 
     generated_fragment = "\n\n".join(item.text.rstrip() for item in planned)
     if generated_fragment:

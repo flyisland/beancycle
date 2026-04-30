@@ -119,8 +119,8 @@ repair malformed `cycle.bean` files automatically.
 
 Dry-run and real execution share the same plan phase. BeanCycle checks that
 `main.bean` includes `cycle.bean`, validates the current full ledger, validates
-generated fragments, rejects duplicate generated transactions, and only then
-commits changes.
+generated fragments, rejects duplicate transactions across the loaded ledger for
+BeanCycle-managed schedules, and only then commits changes.
 
 During a real run, transactions are committed one at a time. Each commit uses
 temporary-file replacement for `cycle.bean` and `cycle_def.bean`, reloads the
