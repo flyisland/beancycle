@@ -1,0 +1,156 @@
+"""Planning and committing recurring beancount transactions."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+from beancycle.cycle_file import (
+    append_transaction,
+    check_duplicates,
+    find_managed_block,
+    managed_transactions,
+)
+from beancycle.errors import BeanCycleError
+from beancycle.files import atomic_write, read_text, require_included
+from beancycle.ledger import validate_fragment, validate_ledger
+from beancycle.schedule import next_date, validate_schedule
+from beancycle.templates import (
+    Template,
+    parse_templates,
+    replace_block_date,
+    replace_template_dates,
+)
+
+
+@dataclass(frozen=True)
+class Paths:
+    """Input and output paths for a BeanCycle run."""
+
+    main: Path
+    definition: Path
+    cycle: Path
+
+
+@dataclass(frozen=True)
+class PlannedTransaction:
+    """One transaction BeanCycle plans to add."""
+
+    template_index: int
+    transaction_date: date
+    next_template_date: date
+    payee: str
+    narration: str
+    text: str
+
+
+@dataclass(frozen=True)
+class Plan:
+    """A complete dry-run or commit plan."""
+
+    paths: Paths
+    today: date
+    transactions: list[PlannedTransaction]
+    final_template_dates: dict[int, date]
+    original_definition: str
+    original_cycle: str
+    planned_definition: str
+    planned_cycle: str
+
+
+def create_plan(paths: Paths, today: date | None = None) -> Plan:
+    """Create and validate a BeanCycle execution plan."""
+    run_date = today or date.today()
+    require_included(paths.main, paths.cycle)
+    definition_content = read_text(paths.definition)
+    cycle_content = read_text(paths.cycle)
+    find_managed_block(cycle_content)
+
+    templates = parse_templates(definition_content, str(paths.definition))
+    planned = _planned_transactions(templates, run_date)
+    candidates = [
+        (item.transaction_date, template.freq, template.payee, template.narration, template.date)
+        for item in planned
+        for template in templates
+        if template.index == item.template_index
+    ]
+    check_duplicates(managed_transactions(cycle_content), candidates)
+
+    generated_fragment = "\n\n".join(item.text.rstrip() for item in planned)
+    if generated_fragment:
+        validate_fragment(generated_fragment + "\n", "generated cycle transactions")
+    final_dates = {item.template_index: item.next_template_date for item in planned}
+    planned_definition = replace_template_dates(definition_content, final_dates)
+    validate_fragment(planned_definition, str(paths.definition))
+    planned_cycle = cycle_content
+    for item in planned:
+        planned_cycle = append_transaction(planned_cycle, item.text)
+    validate_ledger(paths.main)
+
+    return Plan(
+        paths=paths,
+        today=run_date,
+        transactions=planned,
+        final_template_dates=final_dates,
+        original_definition=definition_content,
+        original_cycle=cycle_content,
+        planned_definition=planned_definition,
+        planned_cycle=planned_cycle,
+    )
+
+
+def commit_plan(plan: Plan) -> int:
+    """Commit a validated plan transaction by transaction."""
+    committed = 0
+    definition_baseline = plan.original_definition
+    cycle_baseline = plan.original_cycle
+    per_template_dates: dict[int, date] = {}
+    for item in plan.transactions:
+        current_definition = read_text(plan.paths.definition)
+        current_cycle = read_text(plan.paths.cycle)
+        if current_definition != definition_baseline or current_cycle != cycle_baseline:
+            raise BeanCycleError(
+                "Input files changed after planning; aborting without further writes."
+            )
+
+        before_definition = current_definition
+        before_cycle = current_cycle
+        per_template_dates[item.template_index] = item.next_template_date
+        next_definition = replace_template_dates(current_definition, per_template_dates)
+        next_cycle = append_transaction(current_cycle, item.text)
+        try:
+            atomic_write(plan.paths.cycle, next_cycle)
+            atomic_write(plan.paths.definition, next_definition)
+            validate_ledger(plan.paths.main)
+        except Exception as exc:
+            atomic_write(plan.paths.cycle, before_cycle)
+            atomic_write(plan.paths.definition, before_definition)
+            if isinstance(exc, BeanCycleError):
+                raise
+            raise BeanCycleError(f"Commit failed and was restored: {exc}") from exc
+        definition_baseline = next_definition
+        cycle_baseline = next_cycle
+        committed += 1
+    return committed
+
+
+def _planned_transactions(templates: list[Template], today: date) -> list[PlannedTransaction]:
+    planned: list[PlannedTransaction] = []
+    for template in templates:
+        validate_schedule(template.freq, template.day)
+        current = template.date
+        while current <= today:
+            following = next_date(current, template.freq, template.day)
+            planned.append(
+                PlannedTransaction(
+                    template_index=template.index,
+                    transaction_date=current,
+                    next_template_date=following,
+                    payee=template.payee,
+                    narration=template.narration,
+                    text=replace_block_date(template.text, current),
+                )
+            )
+            current = following
+    return planned

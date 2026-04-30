@@ -1,0 +1,85 @@
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from beancycle.errors import BeanCycleError
+from beancycle.planner import Paths, commit_plan, create_plan
+
+
+def write_ledger(tmp_path: Path, *, include_cycle: bool = True) -> Paths:
+    main = tmp_path / "main.bean"
+    cycle_def = tmp_path / "cycle_def.bean"
+    cycle = tmp_path / "cycle.bean"
+    main.write_text(
+        "\n".join(
+            [
+                'option "operating_currency" "CNY"',
+                "2026-01-01 open Assets:Bank:Checking CNY",
+                "2026-01-01 open Expenses:Living:Utilities CNY",
+                'include "cycle.bean"' if include_cycle else "",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    cycle_def.write_text(
+        """2026-05-05 ! "Example Utility" "Monthly utility bill"
+  freq: "m"
+  Assets:Bank:Checking        -30.00 CNY
+  Expenses:Living:Utilities
+""",
+        encoding="utf-8",
+    )
+    cycle.write_text("pushtag #beancycle\n\npoptag #beancycle\n", encoding="utf-8")
+    return Paths(main=main, definition=cycle_def, cycle=cycle)
+
+
+def test_create_plan_generates_due_transactions(tmp_path: Path) -> None:
+    paths = write_ledger(tmp_path)
+    plan = create_plan(paths, today=date(2026, 7, 4))
+
+    assert [item.transaction_date for item in plan.transactions] == [
+        date(2026, 5, 5),
+        date(2026, 6, 5),
+    ]
+    assert plan.final_template_dates == {0: date(2026, 7, 5)}
+    assert "2026-06-05" in plan.planned_cycle
+    assert "2026-07-05" in plan.planned_definition
+
+
+def test_create_plan_requires_main_to_include_cycle(tmp_path: Path) -> None:
+    paths = write_ledger(tmp_path, include_cycle=False)
+
+    with pytest.raises(BeanCycleError):
+        create_plan(paths, today=date(2026, 5, 6))
+
+
+def test_commit_plan_writes_cycle_and_advances_definition(tmp_path: Path) -> None:
+    paths = write_ledger(tmp_path)
+    plan = create_plan(paths, today=date(2026, 5, 6))
+
+    committed = commit_plan(plan)
+
+    assert committed == 1
+    assert "2026-05-05" in paths.cycle.read_text(encoding="utf-8")
+    assert "2026-06-05" in paths.definition.read_text(encoding="utf-8")
+
+
+def test_duplicate_existing_transaction_fails_plan(tmp_path: Path) -> None:
+    paths = write_ledger(tmp_path)
+    paths.cycle.write_text(
+        """pushtag #beancycle
+
+2026-05-05 ! "Example Utility" "Monthly utility bill"
+  freq: "m"
+  Assets:Bank:Checking        -30.00 CNY
+  Expenses:Living:Utilities
+
+poptag #beancycle
+""",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(BeanCycleError):
+        create_plan(paths, today=date(2026, 5, 6))
