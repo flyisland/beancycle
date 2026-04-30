@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date
+from typing import cast
 
 from beancount.core.data import Transaction
 from beancount.parser import parser
@@ -22,6 +23,7 @@ class Template:
     index: int
     start: int
     end: int
+    start_line: int
     text: str
     transaction: Transaction
     freq: str
@@ -49,7 +51,12 @@ def parse_templates(content: str, source_name: str = "cycle_def.bean") -> list[T
     templates: list[Template] = []
     for index, (start, end) in enumerate(blocks):
         text = content[start:end]
-        transaction = _parse_single_transaction(text, source_name)
+        start_line = content.count("\n", 0, start) + 1
+        transaction = _parse_single_transaction(
+            text,
+            source_name,
+            start_line=start_line,
+        )
         freq_value = transaction.meta.get("freq")
         if not isinstance(freq_value, str):
             raise BeanCycleError(
@@ -63,6 +70,7 @@ def parse_templates(content: str, source_name: str = "cycle_def.bean") -> list[T
                 index=index,
                 start=start,
                 end=end,
+                start_line=start_line,
                 text=text,
                 transaction=transaction,
                 freq=freq_value,
@@ -118,12 +126,24 @@ def _transaction_blocks(content: str) -> list[tuple[int, int]]:
     return blocks
 
 
-def _parse_single_transaction(text: str, source_name: str) -> Transaction:
+def _parse_single_transaction(text: str, source_name: str, *, start_line: int) -> Transaction:
     entries, errors, _options = parser.parse_string(text, source_name)
     if errors:
-        first = errors[0]
-        raise BeanCycleError(f"Cannot parse template transaction: {first.message}")
+        messages = "\n".join(_format_parse_error(error, start_line) for error in errors)
+        raise BeanCycleError(f"Cannot parse template transaction:\n{messages}")
     transactions = [entry for entry in entries if isinstance(entry, Transaction)]
     if len(transactions) != 1:
         raise BeanCycleError("Each cycle definition block must contain exactly one transaction.")
     return transactions[0]
+
+
+def _format_parse_error(error: object, start_line: int) -> str:
+    source = getattr(error, "source", None)
+    message = getattr(error, "message", str(error))
+    if isinstance(source, dict):
+        source_values = cast(dict[str, object], source)
+        filename = source_values.get("filename")
+        line = source_values.get("lineno")
+        if isinstance(filename, str) and isinstance(line, int):
+            return f"- {filename}:{start_line + line - 1} - {message}"
+    return f"- {message}"

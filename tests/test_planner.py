@@ -89,6 +89,29 @@ def test_commit_plan_writes_cycle_and_advances_definition(tmp_path: Path) -> Non
     assert "2026-06-05" in paths.definition.read_text(encoding="utf-8")
 
 
+def test_create_plan_rejects_generated_transaction_with_unknown_account(tmp_path: Path) -> None:
+    paths = write_ledger(tmp_path)
+    paths.definition.write_text(
+        """; definitions
+
+2026-05-05 ! "Example Utility" "Monthly utility bill"
+  freq: "m"
+  Assets:Bank:Missing         -30.00 CNY
+  Expenses:Living:Utilities
+""",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(BeanCycleError) as exc_info:
+        create_plan(paths, today=date(2026, 5, 6))
+
+    message = str(exc_info.value)
+    assert "Generated beancount entries are invalid against" in message
+    assert f"{paths.definition}:3" in message
+    assert "./<string>" not in message
+    assert "Assets:Bank:Missing" in message
+
+
 def test_duplicate_existing_transaction_fails_plan(tmp_path: Path) -> None:
     paths = write_ledger(tmp_path)
     paths.cycle.write_text(

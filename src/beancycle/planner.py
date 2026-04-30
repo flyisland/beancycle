@@ -14,7 +14,13 @@ from beancycle.cycle_file import (
 )
 from beancycle.errors import BeanCycleError
 from beancycle.files import atomic_write, read_text, require_included
-from beancycle.ledger import load_transactions, validate_fragment, validate_ledger
+from beancycle.ledger import (
+    GeneratedEntry,
+    load_transactions,
+    validate_fragment,
+    validate_generated_entries,
+    validate_ledger,
+)
 from beancycle.schedule import next_date, validate_schedule
 from beancycle.templates import (
     Template,
@@ -43,6 +49,7 @@ class PlannedTransaction:
     payee: str
     narration: str
     text: str
+    source_line: int = 1
 
 
 @dataclass(frozen=True)
@@ -76,6 +83,17 @@ def create_plan(paths: Paths, today: date | None = None) -> Plan:
     generated_fragment = "\n\n".join(item.text.rstrip() for item in planned)
     if generated_fragment:
         validate_fragment(generated_fragment + "\n", "generated cycle transactions")
+        validate_generated_entries(
+            paths.main,
+            [
+                GeneratedEntry(
+                    content=item.text,
+                    source=str(paths.definition),
+                    line=item.source_line,
+                )
+                for item in planned
+            ],
+        )
     final_dates = {item.template_index: item.next_template_date for item in planned}
     planned_definition = replace_template_dates(definition_content, final_dates)
     validate_fragment(planned_definition, str(paths.definition))
@@ -146,6 +164,7 @@ def _planned_transactions(templates: list[Template], today: date) -> list[Planne
                     payee=template.payee,
                     narration=template.narration,
                     text=replace_block_date(template.text, current),
+                    source_line=template.start_line,
                 )
             )
             current = following
