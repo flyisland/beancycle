@@ -191,3 +191,39 @@ poptag #beancycle
 - 实现复用同一个 plan 阶段，只是把 plan 的截止日期从今天改为 upcoming 截止日期
 
 ---
+
+**测试用例分类**
+
+当前测试覆盖按 BeanCycle 的核心边界分组，而不是按实现文件简单堆叠。新增行为应优先放入最贴近风险的分类；只有跨多个模块的用户流程才放入 planner 集成测试。
+
+- 模板解析与文本重写：`tests/test_templates.py`
+  - 校验 `cycle_def.bean` 中 transaction 和 balance 模板的解析。
+  - 覆盖 `freq` 必填、`day` metadata、parser 错误行号，以及替换首行日期时保留原始 beancount 语法。
+
+- 日期调度规则：`tests/test_schedule.py`
+  - 聚焦纯日期计算，不依赖 beancount 文件。
+  - 覆盖月末截断、`last` 规则、weekly weekday override，以及非法 `day` 配置。
+
+- include 与文件边界：`tests/test_files.py`
+  - 验证 `main.bean` 到 `cycle.bean` 的 include 发现能力。
+  - 当前重点覆盖 glob include 路径，防止合法拆分账本被误判为未 include。
+
+- `cycle.bean` 管理区块：`tests/test_cycle_file.py`
+  - 验证 `pushtag #beancycle` / `poptag #beancycle` 管理区块的结构要求。
+  - 覆盖缺失 poptag、合法区块定位，以及生成 entry 插入到 poptag 前。
+
+- beancount 加载与错误定位：`tests/test_ledger.py`
+  - 验证完整账本加载、错误格式化和相对路径展示。
+  - 重点保证 parser/validation 错误面向用户可定位，不泄漏原始 Python 对象表示。
+
+- 计划与提交流程：`tests/test_planner.py`
+  - 覆盖从读取文件、生成 due entries、验证、重复检测到 commit 的主流程。
+  - transaction 回归用例确保既有 recurring transaction 行为不变。
+  - balance 用例覆盖 due 生成、提交推进、未知账户 source remap、手写/已生成重复、无 due candidate 时的既有重复扫描，以及 account/currency identity 规则。
+  - 写入安全用例确保重复生成会在写文件前失败，避免推进模板日期或污染 `cycle.bean`。
+
+- CLI 输出与 upcoming 参数：`tests/test_cli.py`
+  - 验证 dry-run/upcoming 共享的 plan 输出格式。
+  - 覆盖空结果文案、自定义 intro、按日期排序、默认 upcoming 截止日期、`--days`、互斥参数，以及拒绝过去的 `--until`。
+
+---
