@@ -47,8 +47,16 @@ def validate_fragment(content: str, source_name: str) -> None:
 def _entry_source(entry: Transaction, fallback: Path) -> str:
     filename = entry.meta.get("filename")
     if isinstance(filename, str):
-        return filename
-    return str(fallback)
+        return _display_path(Path(filename))
+    return _display_path(fallback)
+
+
+def _display_path(path: Path) -> str:
+    try:
+        relative = path.resolve().relative_to(Path.cwd().resolve())
+    except ValueError:
+        return str(path)
+    return f"./{relative.as_posix()}"
 
 
 def _entry_line(entry: Transaction) -> int:
