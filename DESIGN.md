@@ -15,6 +15,7 @@
 ```
 beancycle [--main main.bean] [--def cycle_def.bean] [--out cycle.bean] [--dry-run]
 beancycle init [--example]
+beancycle upcoming [--main main.bean] [--def cycle_def.bean] [--out cycle.bean] [--until YYYY-MM-DD | --days N]
 ```
 
 ---
@@ -168,5 +169,18 @@ poptag #beancycle
 - dry-run 执行完整 plan 阶段，包括当前完整账本校验、include 检查、管理区块检查、生成计划、生成片段解析检查和重复检查
 - dry-run 输出将要新增的 beancount 交易块，以及 `cycle_def.bean` 中每条模板交易将推进到的下一次日期；不要额外打印与交易首行重复的摘要标题
 - 实际执行复用同一个 plan 阶段；只有 plan 成功后才进入写文件的 commit 阶段
+
+---
+
+**upcoming 子命令**
+
+- `upcoming` 显示接下来一段时间内 BeanCycle 将要添加的交易，不修改任何文件
+- 默认截止日期为今天起一个日历月，等价于使用现有日期推进规则计算 `next_date(today, "m")`
+- `--until YYYY-MM-DD` 指定包含该日期在内的截止日期
+- `--days N` 指定从今天起 N 天后的截止日期，N 必须大于或等于 0
+- `--until` 和 `--days` 互斥，同时传入时报错退出
+- `--until` 早于今天时报错退出，避免把 upcoming 用成历史查询
+- 输出复用 dry-run 的交易块格式，并显示模板将推进到的下一次日期
+- 实现复用同一个 plan 阶段，只是把 plan 的截止日期从今天改为 upcoming 截止日期
 
 ---

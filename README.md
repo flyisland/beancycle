@@ -50,6 +50,19 @@ Preview due transactions without changing files:
 uv run beancycle --main main.bean --def cycle_def.bean --out cycle.bean --dry-run
 ```
 
+Show transactions that would be added through the next month:
+
+```bash
+uv run beancycle upcoming
+```
+
+Choose a specific upcoming range:
+
+```bash
+uv run beancycle upcoming --until 2026-05-30
+uv run beancycle upcoming --days 45
+```
+
 Commit due transactions:
 
 ```bash

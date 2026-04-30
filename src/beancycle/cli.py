@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -12,6 +13,7 @@ from cyclopts import App, Parameter
 from beancycle.cycle_file import POPTAG, PUSHTAG
 from beancycle.errors import BeanCycleError
 from beancycle.planner import Paths, PlannedTransaction, commit_plan, create_plan
+from beancycle.schedule import next_date
 
 app = App(help="Generate and commit due recurring beancount transactions.")
 
@@ -70,15 +72,67 @@ def init(
         raise SystemExit(1) from exc
 
 
-def print_plan(transactions: list[PlannedTransaction]) -> None:
+@app.command
+def upcoming(
+    *,
+    main_file: Annotated[Path, Parameter(name="--main", help=MAIN_HELP)] = Path("main.bean"),
+    definition: Annotated[Path, Parameter(name="--def", help=DEF_HELP)] = Path("cycle_def.bean"),
+    out: Annotated[Path, Parameter(name="--out", help=OUT_HELP)] = Path("cycle.bean"),
+    until: Annotated[
+        date | None,
+        Parameter(help="Show transactions through this date, inclusive."),
+    ] = None,
+    days: Annotated[
+        int | None,
+        Parameter(help="Show transactions through this many days from today."),
+    ] = None,
+) -> None:
+    """Show recurring transactions that would be added in the upcoming date range."""
+    try:
+        through = upcoming_until(until, days)
+        plan = create_plan(Paths(main=main_file, definition=definition, cycle=out), today=through)
+        print_plan(
+            plan.transactions,
+            empty_message=f"No recurring transactions through {through}.",
+        )
+    except BeanCycleError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+
+
+def print_plan(
+    transactions: list[PlannedTransaction],
+    *,
+    empty_message: str = "No due recurring transactions.",
+) -> None:
     if not transactions:
-        print("No due recurring transactions.")
+        print(empty_message)
         return
     print("Transactions to add:")
     for item in transactions:
         print()
         print(item.text.rstrip())
         print(f"# advances template to {item.next_template_date}")
+
+
+def upcoming_until(
+    until: date | None,
+    days: int | None,
+    *,
+    today: date | None = None,
+) -> date:
+    current = today or date.today()
+    if until is not None and days is not None:
+        raise BeanCycleError("Use either --until or --days, not both.")
+    if days is not None:
+        if days < 0:
+            raise BeanCycleError("--days must be zero or greater.")
+        return current + timedelta(days=days)
+    if until is not None:
+        if until < current:
+            raise BeanCycleError("--until must be today or later.")
+        return until
+    return next_date(current, "m")
 
 
 def _definition_template(example: bool) -> str:

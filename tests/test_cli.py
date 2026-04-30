@@ -2,7 +2,8 @@ from datetime import date
 
 import pytest
 
-from beancycle.cli import print_plan
+from beancycle.cli import print_plan, upcoming_until
+from beancycle.errors import BeanCycleError
 from beancycle.planner import PlannedTransaction
 
 
@@ -25,3 +26,27 @@ def test_print_plan_omits_redundant_summary_heading(capsys: pytest.CaptureFixtur
     assert "# 2026-04-28 Example Employer Monthly payroll" not in output
     assert '2026-04-28 ! "Example Employer" "Monthly payroll"' in output
     assert "# advances template to 2026-05-28" in output
+
+
+def test_print_plan_accepts_custom_empty_message(capsys: pytest.CaptureFixture[str]) -> None:
+    print_plan([], empty_message="No recurring transactions through 2026-05-30.")
+
+    assert capsys.readouterr().out == "No recurring transactions through 2026-05-30.\n"
+
+
+def test_upcoming_until_defaults_to_one_calendar_month() -> None:
+    assert upcoming_until(None, None, today=date(2026, 1, 31)) == date(2026, 2, 28)
+
+
+def test_upcoming_until_accepts_days() -> None:
+    assert upcoming_until(None, 45, today=date(2026, 4, 30)) == date(2026, 6, 14)
+
+
+def test_upcoming_until_rejects_conflicting_range_options() -> None:
+    with pytest.raises(BeanCycleError, match="Use either --until or --days"):
+        upcoming_until(date(2026, 5, 30), 30, today=date(2026, 4, 30))
+
+
+def test_upcoming_until_rejects_past_until_date() -> None:
+    with pytest.raises(BeanCycleError, match="--until must be today or later"):
+        upcoming_until(date(2026, 4, 29), None, today=date(2026, 4, 30))
