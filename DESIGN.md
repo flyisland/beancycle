@@ -108,6 +108,7 @@ plan 阶段：
 - `main.bean` 必须直接或间接 include `cycle.bean`
 - BeanCycle 需要在写入前先检查 include 关系；找不到 include 时立即报错
 - include 检查从 `main.bean` 开始递归读取 `include "..."` 指令，按当前文件所在目录解析相对路径，并用规范化后的绝对路径比较目标 `cycle.bean`
+- include 检查支持 beancount include 中的 glob 路径，例如 `include "2026/*.bean"`；glob 按当前文件所在目录展开后继续递归检查
 - include 检查需要记录已访问文件，避免 include 循环导致无限递归
 - include 文件不存在、include 路径无法解析或 include 图不包含 `cycle.bean` 时，plan 阶段报错退出
 - 校验时不调用外部 `bean-check` 命令，而是使用 beancount 的 Python API 在进程内解析和校验账本，以便统一控制错误信息
@@ -143,6 +144,8 @@ poptag #beancycle
 - 重复匹配只检查 payee、narration 和日期范围，不比较 posting、金额、币种或 metadata
 - 如果准备生成的交易与已有交易重复，BeanCycle 在 plan 阶段报错退出，不写入交易，也不推进对应模板日期
 - 如果同一个日期范围内存在多条 payee 和 narration 相同的交易，BeanCycle 在 plan 阶段报错退出，提示用户手动清理后再运行
+- 重复交易错误信息必须包含可定位的 `文件名:行号`；涉及生成交易时，还应指出来源 `cycle_def.bean:行号`
+- 重复交易错误信息中的交易标识使用可复制搜索的 beancount 首行格式，并用反引号分隔，例如 `` `2026-04-28 ! "Example Employer" "Monthly payroll"` ``
 - 普通运行只在 plan 阶段所有校验通过后进入提交阶段；提交阶段按交易逐条写入和校验，单条提交失败时撤销该条提交并退出
 
 ---
@@ -163,7 +166,7 @@ poptag #beancycle
 
 - `--dry-run` 绝对不能修改任何文件，包括 `cycle.bean` 和 `cycle_def.bean`
 - dry-run 执行完整 plan 阶段，包括当前完整账本校验、include 检查、管理区块检查、生成计划、生成片段解析检查和重复检查
-- dry-run 输出将要新增的交易，以及 `cycle_def.bean` 中每条模板交易将推进到的下一次日期
+- dry-run 输出将要新增的 beancount 交易块，以及 `cycle_def.bean` 中每条模板交易将推进到的下一次日期；不要额外打印与交易首行重复的摘要标题
 - 实际执行复用同一个 plan 阶段；只有 plan 成功后才进入写文件的 commit 阶段
 
 ---
