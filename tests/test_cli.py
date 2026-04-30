@@ -15,7 +15,8 @@ def test_print_plan_omits_redundant_summary_heading(capsys: pytest.CaptureFixtur
                 next_template_date=date(2026, 5, 28),
                 payee="Example Employer",
                 narration="Monthly payroll",
-                text='2026-04-28 ! "Example Employer" "Monthly payroll"\n  Assets:Bank:Checking  1 CNY',
+                text='2026-04-28 ! "Example Employer" "Monthly payroll"\n'
+                "  Assets:Bank:Checking  1 CNY",
             )
         ]
     )

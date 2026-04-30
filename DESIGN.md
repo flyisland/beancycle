@@ -41,7 +41,7 @@ beancycle init [--example]
 
 示例：
 ```beancount
-2026-05-05 ! "Example Utility" "月度公共事业费"
+2026-05-05 ! "Example Utility" "每月公用事业账单"
   freq: "m"
   Assets:Bank:Checking        -30.00 CNY
   Expenses:Living:Utilities
@@ -49,7 +49,7 @@ beancycle init [--example]
 2026-12-01 ! "Example Insurance" "年度保费"
   freq: "y"
   day: "last"
-  Assets:Bank:Checking    -1200.00 CNY
+  Assets:Bank:Checking     -1200.00 CNY
   Expenses:Insurance
 ```
 
@@ -127,7 +127,7 @@ plan 阶段：
 ```beancount
 pushtag #beancycle
 
-2026-05-05 ! "Example Utility" "月度公共事业费"
+2026-05-05 ! "Example Utility" "每月公用事业账单"
   freq: "m"
   Assets:Bank:Checking        -30.00 CNY
   Expenses:Living:Utilities
