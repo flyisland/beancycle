@@ -142,6 +142,58 @@ poptag #beancycle
     assert f'{paths.cycle}:8 2026-04-06 * "Example Utility" "Monthly utility bill"' in message
 
 
+def test_duplicate_existing_transactions_reports_all_groups(tmp_path: Path) -> None:
+    paths = write_ledger(tmp_path)
+    paths.cycle.write_text(
+        """pushtag #beancycle
+
+2026-04-05 * "Example Utility" "Monthly utility bill"
+  freq: "m"
+  Assets:Bank:Checking        -30.00 CNY
+  Expenses:Living:Utilities
+
+2026-04-06 * "Example Utility" "Monthly utility bill"
+  Assets:Bank:Checking        -31.00 CNY
+  Expenses:Living:Utilities
+
+poptag #beancycle
+""",
+        encoding="utf-8",
+    )
+    paths.definition.write_text(
+        paths.definition.read_text(encoding="utf-8")
+        + """
+2026-05-10 ! "Example Rent" "Monthly rent"
+  freq: "m"
+  Assets:Bank:Checking       -1000.00 CNY
+  Expenses:Living:Utilities
+""",
+        encoding="utf-8",
+    )
+    paths.main.write_text(
+        paths.main.read_text(encoding="utf-8")
+        + """
+2026-04-10 * "Example Rent" "Monthly rent"
+  Assets:Bank:Checking       -1000.00 CNY
+  Expenses:Living:Utilities
+
+2026-04-11 * "Example Rent" "Monthly rent"
+  Assets:Bank:Checking       -1001.00 CNY
+  Expenses:Living:Utilities
+""",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(BeanCycleError) as exc_info:
+        create_plan(paths, today=date(2026, 4, 30))
+
+    message = str(exc_info.value)
+    assert f'{paths.cycle}:3 2026-04-05 * "Example Utility" "Monthly utility bill"' in message
+    assert f'{paths.cycle}:8 2026-04-06 * "Example Utility" "Monthly utility bill"' in message
+    assert f'{paths.main}:6 2026-04-10 * "Example Rent" "Monthly rent"' in message
+    assert f'{paths.main}:10 2026-04-11 * "Example Rent" "Monthly rent"' in message
+
+
 def test_manual_transaction_in_main_fails_generated_duplicate_check(tmp_path: Path) -> None:
     paths = write_ledger(tmp_path)
     paths.main.write_text(

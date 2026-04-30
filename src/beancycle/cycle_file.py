@@ -149,11 +149,12 @@ def check_existing_duplicates(
             )
             duplicates = existing_by_period.setdefault(key, [])
             duplicates.append(existing_item)
-            if len(duplicates) > 1:
-                locations = [_existing_transaction_location(item) for item in duplicates]
-                raise BeanCycleError(
-                    "Duplicate existing transactions in ledger:\n" + "\n".join(locations)
-                )
+    duplicate_groups = [items for items in existing_by_period.values() if len(items) > 1]
+    if duplicate_groups:
+        raise BeanCycleError(
+            "Duplicate existing transactions in ledger:\n"
+            + "\n\n".join(_existing_transaction_group(items) for items in duplicate_groups)
+        )
 
 
 def check_generated_duplicates(
@@ -206,6 +207,10 @@ def _existing_transaction_location(item: ManagedTransaction) -> str:
         value.narration or "",
     )
     return f"{item.source}:{item.line} {header}"
+
+
+def _existing_transaction_group(items: list[ManagedTransaction]) -> str:
+    return "\n".join(_existing_transaction_location(item) for item in items)
 
 
 def _format_transaction_header(header: str) -> str:
