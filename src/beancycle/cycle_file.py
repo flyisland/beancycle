@@ -134,16 +134,18 @@ def check_duplicates(
             if key in seen_existing:
                 raise BeanCycleError(
                     f"{cycle_source}:{existing_item.line}: duplicate existing transaction for "
-                    f'"{candidate.payee}" / "{candidate.narration}" near {value.date}.'
+                    f"{_transaction_header(value.date, candidate.payee, candidate.narration)}."
                 )
             seen_existing.add(key)
             if period_key(
                 candidate.transaction_date, candidate.freq, candidate.anchor
             ) == period_key(value.date, candidate.freq, candidate.anchor):
+                header = _transaction_header(
+                    candidate.transaction_date, candidate.payee, candidate.narration
+                )
                 raise BeanCycleError(
                     f"{cycle_source}:{existing_item.line}: generated transaction for "
-                    f'"{candidate.payee}" / "{candidate.narration}" on '
-                    f"{candidate.transaction_date} duplicates an existing cycle.bean transaction "
+                    f"{header} duplicates an existing cycle.bean transaction "
                     f"(generated from {candidate.source}:{candidate.line})."
                 )
 
@@ -155,12 +157,22 @@ def check_duplicates(
             period_key(candidate.transaction_date, candidate.freq, candidate.anchor),
         )
         if key in seen_candidates:
+            header = _transaction_header(
+                candidate.transaction_date, candidate.payee, candidate.narration
+            )
             raise BeanCycleError(
                 f"{candidate.source}:{candidate.line}: generated transactions contain duplicate "
-                f'"{candidate.payee}" / "{candidate.narration}" for period containing '
-                f"{candidate.transaction_date}."
+                f"{header}."
             )
         seen_candidates.add(key)
+
+
+def _transaction_header(transaction_date: date, payee: str, narration: str) -> str:
+    return f'{transaction_date} ! "{_escape_string(payee)}" "{_escape_string(narration)}"'
+
+
+def _escape_string(value: str) -> str:
+    return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
 def _entry_line(entry: Transaction) -> int:
