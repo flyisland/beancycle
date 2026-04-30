@@ -32,7 +32,7 @@ def main(
     try:
         plan = create_plan(Paths(main=main_file, definition=definition, cycle=out))
         if dry_run:
-            _print_plan(plan.transactions)
+            print_plan(plan.transactions)
             return
         committed = commit_plan(plan)
         if committed == 0:
@@ -70,14 +70,13 @@ def init(
         raise SystemExit(1) from exc
 
 
-def _print_plan(transactions: list[PlannedTransaction]) -> None:
+def print_plan(transactions: list[PlannedTransaction]) -> None:
     if not transactions:
         print("No due recurring transactions.")
         return
     print("Transactions to add:")
     for item in transactions:
-        title = f"{item.transaction_date} {item.payee} {item.narration}".strip()
-        print(f"\n# {title}")
+        print()
         print(item.text.rstrip())
         print(f"# advances template to {item.next_template_date}")
 
