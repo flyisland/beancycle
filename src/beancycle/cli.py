@@ -109,7 +109,7 @@ def print_plan(
         print(empty_message)
         return
     print("Transactions to add:")
-    for item in transactions:
+    for item in sorted(transactions, key=lambda value: value.transaction_date):
         print()
         print(item.text.rstrip())
         print(f"# advances template to {item.next_template_date}")
