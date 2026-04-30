@@ -93,6 +93,7 @@ def upcoming(
         plan = create_plan(Paths(main=main_file, definition=definition, cycle=out), today=through)
         print_plan(
             plan.transactions,
+            intro=f"Upcoming through {through}.",
             empty_message=f"No recurring transactions through {through}.",
         )
     except BeanCycleError as exc:
@@ -103,8 +104,11 @@ def upcoming(
 def print_plan(
     transactions: list[PlannedTransaction],
     *,
+    intro: str | None = None,
     empty_message: str = "No due recurring transactions.",
 ) -> None:
+    if intro is not None:
+        print(intro)
     if not transactions:
         print(empty_message)
         return

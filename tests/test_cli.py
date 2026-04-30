@@ -34,6 +34,25 @@ def test_print_plan_accepts_custom_empty_message(capsys: pytest.CaptureFixture[s
     assert capsys.readouterr().out == "No recurring transactions through 2026-05-30.\n"
 
 
+def test_print_plan_accepts_intro(capsys: pytest.CaptureFixture[str]) -> None:
+    print_plan(
+        [
+            PlannedTransaction(
+                template_index=0,
+                transaction_date=date(2026, 5, 20),
+                next_template_date=date(2026, 6, 20),
+                payee="Example",
+                narration="Monthly bill",
+                text='2026-05-20 ! "Example" "Monthly bill"\n  Assets:Bank:Checking  1 CNY',
+            )
+        ],
+        intro="Upcoming through 2026-05-30.",
+    )
+
+    output = capsys.readouterr().out
+    assert output.startswith("Upcoming through 2026-05-30.\nTransactions to add:")
+
+
 def test_print_plan_sorts_transactions_by_date(capsys: pytest.CaptureFixture[str]) -> None:
     print_plan(
         [
