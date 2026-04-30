@@ -104,5 +104,8 @@ poptag #beancycle
         encoding="utf-8",
     )
 
-    with pytest.raises(BeanCycleError):
+    with pytest.raises(BeanCycleError) as exc_info:
         create_plan(paths, today=date(2026, 5, 6))
+    message = str(exc_info.value)
+    assert f"{paths.cycle}:3" in message
+    assert f"{paths.definition}:1" in message

@@ -25,6 +25,27 @@ class ManagedBlock:
     pop_end: int
 
 
+@dataclass(frozen=True)
+class ManagedTransaction:
+    """A parsed transaction from cycle.bean with its original line number."""
+
+    transaction: Transaction
+    line: int
+
+
+@dataclass(frozen=True)
+class DuplicateCandidate:
+    """A generated transaction candidate with schedule and source location."""
+
+    transaction_date: date
+    freq: str
+    payee: str
+    narration: str
+    anchor: date
+    source: str
+    line: int
+
+
 def find_managed_block(content: str) -> ManagedBlock:
     """Find and validate the one managed ``#beancycle`` block."""
     lines = content.splitlines(keepends=True)
@@ -77,7 +98,7 @@ def append_transaction(content: str, transaction_text: str) -> str:
     return content[: block.pop_start] + insertion + content[block.pop_start :]
 
 
-def managed_transactions(content: str) -> list[Transaction]:
+def managed_transactions(content: str) -> list[ManagedTransaction]:
     """Parse transactions inside the managed block."""
     block = find_managed_block(content)
     managed_text = content[block.push_end : block.pop_start]
@@ -85,38 +106,65 @@ def managed_transactions(content: str) -> list[Transaction]:
     if errors:
         first = errors[0]
         raise BeanCycleError(f"Cannot parse existing cycle.bean managed block: {first.message}")
-    return [entry for entry in entries if isinstance(entry, Transaction)]
+    line_offset = content.count("\n", 0, block.push_end)
+    return [
+        ManagedTransaction(transaction=entry, line=line_offset + _entry_line(entry))
+        for entry in entries
+        if isinstance(entry, Transaction)
+    ]
 
 
 def check_duplicates(
-    existing: list[Transaction],
-    candidates: list[tuple[date, str, str, str, date]],
+    existing: list[ManagedTransaction],
+    candidates: list[DuplicateCandidate],
+    cycle_source: str,
 ) -> None:
     """Check duplicate recurring transactions by period, payee, and narration."""
     seen_existing: set[tuple[str, str, tuple[int, int, int] | tuple[int, int]]] = set()
-    for value in existing:
-        for candidate_date, freq, payee, narration, anchor in candidates:
-            if (value.payee or "") != payee or value.narration != narration:
+    for existing_item in existing:
+        value = existing_item.transaction
+        for candidate in candidates:
+            if (value.payee or "") != candidate.payee or value.narration != candidate.narration:
                 continue
-            key = (payee, narration, period_key(value.date, freq, anchor))
+            key = (
+                candidate.payee,
+                candidate.narration,
+                period_key(value.date, candidate.freq, candidate.anchor),
+            )
             if key in seen_existing:
                 raise BeanCycleError(
-                    f'Duplicate existing transaction for "{payee}" / "{narration}" '
-                    f"near {value.date}."
+                    f"{cycle_source}:{existing_item.line}: duplicate existing transaction for "
+                    f'"{candidate.payee}" / "{candidate.narration}" near {value.date}.'
                 )
             seen_existing.add(key)
-            if period_key(candidate_date, freq, anchor) == period_key(value.date, freq, anchor):
+            if period_key(
+                candidate.transaction_date, candidate.freq, candidate.anchor
+            ) == period_key(value.date, candidate.freq, candidate.anchor):
                 raise BeanCycleError(
-                    f'Generated transaction for "{payee}" / "{narration}" on {candidate_date} '
-                    "duplicates an existing cycle.bean transaction."
+                    f"{cycle_source}:{existing_item.line}: generated transaction for "
+                    f'"{candidate.payee}" / "{candidate.narration}" on '
+                    f"{candidate.transaction_date} duplicates an existing cycle.bean transaction "
+                    f"(generated from {candidate.source}:{candidate.line})."
                 )
 
     seen_candidates: set[tuple[str, str, tuple[int, int, int] | tuple[int, int]]] = set()
-    for candidate_date, freq, payee, narration, anchor in candidates:
-        key = (payee, narration, period_key(candidate_date, freq, anchor))
+    for candidate in candidates:
+        key = (
+            candidate.payee,
+            candidate.narration,
+            period_key(candidate.transaction_date, candidate.freq, candidate.anchor),
+        )
         if key in seen_candidates:
             raise BeanCycleError(
-                f'Generated transactions contain duplicate "{payee}" / "{narration}" '
-                f"for period containing {candidate_date}."
+                f"{candidate.source}:{candidate.line}: generated transactions contain duplicate "
+                f'"{candidate.payee}" / "{candidate.narration}" for period containing '
+                f"{candidate.transaction_date}."
             )
         seen_candidates.add(key)
+
+
+def _entry_line(entry: Transaction) -> int:
+    line = entry.meta.get("lineno")
+    if isinstance(line, int):
+        return line
+    return 1

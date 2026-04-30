@@ -7,6 +7,7 @@ from datetime import date
 from pathlib import Path
 
 from beancycle.cycle_file import (
+    DuplicateCandidate,
     append_transaction,
     check_duplicates,
     find_managed_block,
@@ -70,12 +71,20 @@ def create_plan(paths: Paths, today: date | None = None) -> Plan:
     templates = parse_templates(definition_content, str(paths.definition))
     planned = _planned_transactions(templates, run_date)
     candidates = [
-        (item.transaction_date, template.freq, template.payee, template.narration, template.date)
+        DuplicateCandidate(
+            transaction_date=item.transaction_date,
+            freq=template.freq,
+            payee=template.payee,
+            narration=template.narration,
+            anchor=template.date,
+            source=str(paths.definition),
+            line=_line_number(definition_content, template.start),
+        )
         for item in planned
         for template in templates
         if template.index == item.template_index
     ]
-    check_duplicates(managed_transactions(cycle_content), candidates)
+    check_duplicates(managed_transactions(cycle_content), candidates, str(paths.cycle))
 
     generated_fragment = "\n\n".join(item.text.rstrip() for item in planned)
     if generated_fragment:
@@ -154,3 +163,7 @@ def _planned_transactions(templates: list[Template], today: date) -> list[Planne
             )
             current = following
     return planned
+
+
+def _line_number(content: str, offset: int) -> int:
+    return content.count("\n", 0, offset) + 1
