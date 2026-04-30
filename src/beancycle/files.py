@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import tempfile
+from glob import glob, has_magic
 from pathlib import Path
 
 from beancycle.errors import BeanCycleError
@@ -38,13 +39,12 @@ def require_included(main_file: Path, target_file: Path) -> None:
             match = INCLUDE_RE.match(line)
             if match is None:
                 continue
-            include_path = (path.parent / match.group(1)).resolve()
-            if include_path == target:
+            include_paths = _included_paths(path.parent, match.group(1))
+            if target in include_paths:
                 return True
-            if not include_path.exists():
-                raise BeanCycleError(f"Included file does not exist: {include_path}")
-            if visit(include_path):
-                return True
+            for include_path in include_paths:
+                if visit(include_path):
+                    return True
         return False
 
     if main == target:
@@ -53,6 +53,22 @@ def require_included(main_file: Path, target_file: Path) -> None:
         raise BeanCycleError(
             f'{main_file} must include "{target_file.name}" before BeanCycle can write.'
         )
+
+
+def _included_paths(parent: Path, include: str) -> list[Path]:
+    """Resolve a beancount include path, including glob patterns."""
+    include_path = Path(include)
+    base = include_path if include_path.is_absolute() else parent / include_path
+    if not has_magic(str(include_path)):
+        resolved = base.resolve()
+        if not resolved.exists():
+            raise BeanCycleError(f"Included file does not exist: {resolved}")
+        return [resolved]
+
+    matches = [Path(match).resolve() for match in glob(str(base), recursive=True)]
+    if not matches:
+        raise BeanCycleError(f"Included file pattern does not match any files: {base}")
+    return sorted(matches)
 
 
 def atomic_write(path: Path, content: str) -> None:

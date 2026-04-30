@@ -55,6 +55,29 @@ def test_create_plan_requires_main_to_include_cycle(tmp_path: Path) -> None:
         create_plan(paths, today=date(2026, 5, 6))
 
 
+def test_create_plan_accepts_globbed_include_path(tmp_path: Path) -> None:
+    paths = write_ledger(tmp_path, include_cycle=False)
+    year_dir = tmp_path / "2026"
+    year_dir.mkdir()
+    (year_dir / "generated.bean").write_text('include "../cycle.bean"\n', encoding="utf-8")
+    paths.main.write_text(
+        "\n".join(
+            [
+                'option "operating_currency" "CNY"',
+                "2026-01-01 open Assets:Bank:Checking CNY",
+                "2026-01-01 open Expenses:Living:Utilities CNY",
+                'include "2026/*.bean"',
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    plan = create_plan(paths, today=date(2026, 5, 6))
+
+    assert [item.transaction_date for item in plan.transactions] == [date(2026, 5, 5)]
+
+
 def test_commit_plan_writes_cycle_and_advances_definition(tmp_path: Path) -> None:
     paths = write_ledger(tmp_path)
     plan = create_plan(paths, today=date(2026, 5, 6))
