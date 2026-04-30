@@ -132,9 +132,12 @@ def check_duplicates(
                 period_key(value.date, candidate.freq, candidate.anchor),
             )
             if key in seen_existing:
+                header = _formatted_transaction_header(
+                    value.date, candidate.payee, candidate.narration
+                )
                 raise BeanCycleError(
                     f"{cycle_source}:{existing_item.line}: duplicate existing transaction for "
-                    f"{_transaction_header(value.date, candidate.payee, candidate.narration)}."
+                    f"{header}."
                 )
             seen_existing.add(key)
             if period_key(
@@ -145,7 +148,8 @@ def check_duplicates(
                 )
                 raise BeanCycleError(
                     f"{cycle_source}:{existing_item.line}: generated transaction for "
-                    f"{header} duplicates an existing cycle.bean transaction "
+                    f"{_format_transaction_header(header)} "
+                    "duplicates an existing cycle.bean transaction "
                     f"(generated from {candidate.source}:{candidate.line})."
                 )
 
@@ -162,9 +166,17 @@ def check_duplicates(
             )
             raise BeanCycleError(
                 f"{candidate.source}:{candidate.line}: generated transactions contain duplicate "
-                f"{header}."
+                f"{_format_transaction_header(header)}."
             )
         seen_candidates.add(key)
+
+
+def _formatted_transaction_header(transaction_date: date, payee: str, narration: str) -> str:
+    return _format_transaction_header(_transaction_header(transaction_date, payee, narration))
+
+
+def _format_transaction_header(header: str) -> str:
+    return f"`{header}`"
 
 
 def _transaction_header(transaction_date: date, payee: str, narration: str) -> str:

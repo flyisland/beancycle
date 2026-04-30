@@ -109,5 +109,5 @@ poptag #beancycle
     message = str(exc_info.value)
     assert f"{paths.cycle}:3" in message
     assert f"{paths.definition}:1" in message
-    assert '2026-05-05 ! "Example Utility" "Monthly utility bill"' in message
+    assert '`2026-05-05 ! "Example Utility" "Monthly utility bill"`' in message
     assert '"Example Utility" / "Monthly utility bill" on 2026-05-05' not in message
