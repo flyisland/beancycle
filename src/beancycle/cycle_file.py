@@ -117,29 +117,53 @@ def managed_transactions(content: str) -> list[ManagedTransaction]:
 def check_duplicates(
     existing: list[ManagedTransaction],
     candidates: list[DuplicateCandidate],
+    schedules: list[DuplicateCandidate],
     cycle_source: str,
 ) -> None:
     """Check duplicate recurring transactions by period, payee, and narration."""
+    check_existing_duplicates(existing, schedules, cycle_source)
+    check_generated_duplicates(existing, candidates, cycle_source)
+
+
+def check_existing_duplicates(
+    existing: list[ManagedTransaction],
+    schedules: list[DuplicateCandidate],
+    cycle_source: str,
+) -> None:
+    """Check existing cycle.bean transactions for duplicate recurring periods."""
     seen_existing: set[tuple[str, str, tuple[int, int, int] | tuple[int, int]]] = set()
     for existing_item in existing:
         value = existing_item.transaction
-        for candidate in candidates:
-            if (value.payee or "") != candidate.payee or value.narration != candidate.narration:
+        for schedule in schedules:
+            if (value.payee or "") != schedule.payee or value.narration != schedule.narration:
                 continue
             key = (
-                candidate.payee,
-                candidate.narration,
-                period_key(value.date, candidate.freq, candidate.anchor),
+                schedule.payee,
+                schedule.narration,
+                period_key(value.date, schedule.freq, schedule.anchor),
             )
             if key in seen_existing:
                 header = _formatted_transaction_header(
-                    value.date, candidate.payee, candidate.narration
+                    value.date, schedule.payee, schedule.narration
                 )
                 raise BeanCycleError(
                     f"{cycle_source}:{existing_item.line}: duplicate existing transaction for "
                     f"{header}."
                 )
             seen_existing.add(key)
+
+
+def check_generated_duplicates(
+    existing: list[ManagedTransaction],
+    candidates: list[DuplicateCandidate],
+    cycle_source: str,
+) -> None:
+    """Check generated candidates against existing and other generated transactions."""
+    for existing_item in existing:
+        value = existing_item.transaction
+        for candidate in candidates:
+            if (value.payee or "") != candidate.payee or value.narration != candidate.narration:
+                continue
             if period_key(
                 candidate.transaction_date, candidate.freq, candidate.anchor
             ) == period_key(value.date, candidate.freq, candidate.anchor):

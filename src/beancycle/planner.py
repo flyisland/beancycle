@@ -70,21 +70,9 @@ def create_plan(paths: Paths, today: date | None = None) -> Plan:
 
     templates = parse_templates(definition_content, str(paths.definition))
     planned = _planned_transactions(templates, run_date)
-    candidates = [
-        DuplicateCandidate(
-            transaction_date=item.transaction_date,
-            freq=template.freq,
-            payee=template.payee,
-            narration=template.narration,
-            anchor=template.date,
-            source=str(paths.definition),
-            line=_line_number(definition_content, template.start),
-        )
-        for item in planned
-        for template in templates
-        if template.index == item.template_index
-    ]
-    check_duplicates(managed_transactions(cycle_content), candidates, str(paths.cycle))
+    schedules = _duplicate_schedules(templates, definition_content, paths.definition)
+    candidates = _duplicate_candidates(planned, templates, definition_content, paths.definition)
+    check_duplicates(managed_transactions(cycle_content), candidates, schedules, str(paths.cycle))
 
     generated_fragment = "\n\n".join(item.text.rstrip() for item in planned)
     if generated_fragment:
@@ -163,6 +151,47 @@ def _planned_transactions(templates: list[Template], today: date) -> list[Planne
             )
             current = following
     return planned
+
+
+def _duplicate_schedules(
+    templates: list[Template],
+    definition_content: str,
+    definition_path: Path,
+) -> list[DuplicateCandidate]:
+    return [
+        DuplicateCandidate(
+            transaction_date=template.date,
+            freq=template.freq,
+            payee=template.payee,
+            narration=template.narration,
+            anchor=template.date,
+            source=str(definition_path),
+            line=_line_number(definition_content, template.start),
+        )
+        for template in templates
+    ]
+
+
+def _duplicate_candidates(
+    planned: list[PlannedTransaction],
+    templates: list[Template],
+    definition_content: str,
+    definition_path: Path,
+) -> list[DuplicateCandidate]:
+    return [
+        DuplicateCandidate(
+            transaction_date=item.transaction_date,
+            freq=template.freq,
+            payee=template.payee,
+            narration=template.narration,
+            anchor=template.date,
+            source=str(definition_path),
+            line=_line_number(definition_content, template.start),
+        )
+        for item in planned
+        for template in templates
+        if template.index == item.template_index
+    ]
 
 
 def _line_number(content: str, offset: int) -> int:

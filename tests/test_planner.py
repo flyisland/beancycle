@@ -111,3 +111,30 @@ poptag #beancycle
     assert f"{paths.definition}:1" in message
     assert '`2026-05-05 ! "Example Utility" "Monthly utility bill"`' in message
     assert '"Example Utility" / "Monthly utility bill" on 2026-05-05' not in message
+
+
+def test_duplicate_existing_transaction_fails_plan_without_due_candidates(tmp_path: Path) -> None:
+    paths = write_ledger(tmp_path)
+    paths.cycle.write_text(
+        """pushtag #beancycle
+
+2026-04-05 ! "Example Utility" "Monthly utility bill"
+  freq: "m"
+  Assets:Bank:Checking        -30.00 CNY
+  Expenses:Living:Utilities
+
+2026-04-06 ! "Example Utility" "Monthly utility bill"
+  Assets:Bank:Checking        -31.00 CNY
+  Expenses:Living:Utilities
+
+poptag #beancycle
+""",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(BeanCycleError) as exc_info:
+        create_plan(paths, today=date(2026, 4, 30))
+
+    message = str(exc_info.value)
+    assert f"{paths.cycle}:8" in message
+    assert '`2026-04-06 ! "Example Utility" "Monthly utility bill"`' in message
