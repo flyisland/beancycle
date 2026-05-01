@@ -417,6 +417,43 @@ def test_manual_balance_in_main_blocks_duplicate_generation(tmp_path: Path) -> N
     assert "duplicates an existing ledger entry" in message
 
 
+def test_manual_balances_in_main_report_all_duplicate_generation(tmp_path: Path) -> None:
+    paths = write_balance_ledger(
+        tmp_path,
+        definition="""2026-05-05 balance Assets:Bank:Checking 0.00 CNY
+  freq: "m"
+
+2026-05-05 balance Assets:Bank:Savings 0.00 CNY
+  freq: "m"
+""",
+    )
+    paths.main.write_text(
+        "\n".join(
+            [
+                'option "operating_currency" "CNY"',
+                "2026-01-01 open Assets:Bank:Checking",
+                "2026-01-01 open Assets:Bank:Savings",
+                "2026-05-05 balance Assets:Bank:Checking 0.00 CNY",
+                "2026-05-05 balance Assets:Bank:Savings 0.00 CNY",
+                'include "cycle.bean"',
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(BeanCycleError) as exc_info:
+        create_plan(paths, today=date(2026, 5, 6))
+
+    message = str(exc_info.value)
+    assert f"{paths.main}:4" in message
+    assert f"{paths.main}:5" in message
+    assert "`2026-05-05 balance Assets:Bank:Checking CNY`" in message
+    assert "`2026-05-05 balance Assets:Bank:Savings CNY`" in message
+    assert f"(generated from {paths.definition}:1)" in message
+    assert f"(generated from {paths.definition}:4)" in message
+
+
 def test_balance_identity_ignores_amount_but_keeps_account_and_currency(tmp_path: Path) -> None:
     paths = write_balance_ledger(
         tmp_path,

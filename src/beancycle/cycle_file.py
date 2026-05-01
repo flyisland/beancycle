@@ -172,6 +172,7 @@ def check_generated_duplicates(
     candidates: list[DuplicateCandidate],
 ) -> None:
     """Check generated candidates against existing and other generated entries."""
+    existing_duplicate_messages: list[str] = []
     for existing_item in existing:
         value = existing_item.entry
         identity = entry_identity(value)
@@ -182,12 +183,14 @@ def check_generated_duplicates(
                 value.date, candidate.freq, candidate.anchor
             ):
                 header = _entry_header(candidate.entry_date, candidate.identity)
-                raise BeanCycleError(
+                existing_duplicate_messages.append(
                     f"{existing_item.source}:{existing_item.line}: generated entry for "
                     f"{_format_entry_header(header)} "
                     "duplicates an existing ledger entry "
                     f"(generated from {candidate.source}:{candidate.line})."
                 )
+    if existing_duplicate_messages:
+        raise BeanCycleError("\n".join(existing_duplicate_messages))
 
     seen_candidates: set[DuplicateKey] = set()
     for candidate in candidates:
