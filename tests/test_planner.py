@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from beancycle.entries import EntryKind
 from beancycle.errors import BeanCycleError
 from beancycle.planner import Paths, commit_plan, create_plan
 
@@ -54,6 +55,37 @@ def write_balance_ledger(tmp_path: Path, *, definition: str | None = None) -> Pa
     cycle_def.write_text(
         definition
         or """2026-05-05 balance Assets:Bank:Checking 0.00 CNY
+  freq: "m"
+""",
+        encoding="utf-8",
+    )
+    cycle.write_text("pushtag #beancycle\n\npoptag #beancycle\n", encoding="utf-8")
+    return Paths(main=main, definition=cycle_def, cycle=cycle)
+
+
+def write_mixed_ledger(tmp_path: Path) -> Paths:
+    main = tmp_path / "main.bean"
+    cycle_def = tmp_path / "cycle_def.bean"
+    cycle = tmp_path / "cycle.bean"
+    main.write_text(
+        "\n".join(
+            [
+                'option "operating_currency" "CNY"',
+                "2026-01-01 open Assets:Bank:Checking CNY",
+                "2026-01-01 open Expenses:Living:Utilities CNY",
+                'include "cycle.bean"',
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    cycle_def.write_text(
+        """2026-05-05 ! "Example Utility" "Monthly utility bill"
+  freq: "m"
+  Assets:Bank:Checking        -30.00 CNY
+  Expenses:Living:Utilities
+
+2026-05-05 balance Assets:Bank:Checking 0.00 CNY
   freq: "m"
 """,
         encoding="utf-8",
@@ -142,6 +174,38 @@ def test_commit_plan_writes_balance_and_advances_definition(tmp_path: Path) -> N
     assert "2026-06-05 balance Assets:Bank:Checking 0.00 CNY" in paths.definition.read_text(
         encoding="utf-8"
     )
+
+
+def test_create_plan_can_filter_to_balance_entries_only(tmp_path: Path) -> None:
+    paths = write_mixed_ledger(tmp_path)
+
+    plan = create_plan(paths, today=date(2026, 5, 6), entry_kinds={EntryKind.BALANCE})
+
+    assert len(plan.entries) == 1
+    assert plan.entries[0].kind is EntryKind.BALANCE
+    assert plan.final_template_dates == {1: date(2026, 6, 5)}
+    assert '2026-05-05 ! "Example Utility" "Monthly utility bill"' in plan.planned_definition
+    assert "2026-06-05 balance Assets:Bank:Checking 0.00 CNY" in plan.planned_definition
+    assert '2026-05-05 ! "Example Utility" "Monthly utility bill"' not in plan.planned_cycle
+    assert "2026-05-05 balance Assets:Bank:Checking 0.00 CNY" in plan.planned_cycle
+
+
+def test_commit_plan_with_balance_filter_leaves_transactions_untouched(tmp_path: Path) -> None:
+    paths = write_mixed_ledger(tmp_path)
+    plan = create_plan(paths, today=date(2026, 5, 6), entry_kinds={EntryKind.BALANCE})
+
+    committed = commit_plan(plan)
+
+    assert committed == 1
+    assert '2026-05-05 ! "Example Utility" "Monthly utility bill"' not in paths.cycle.read_text(
+        encoding="utf-8"
+    )
+    assert "2026-05-05 balance Assets:Bank:Checking 0.00 CNY" in paths.cycle.read_text(
+        encoding="utf-8"
+    )
+    definition = paths.definition.read_text(encoding="utf-8")
+    assert '2026-05-05 ! "Example Utility" "Monthly utility bill"' in definition
+    assert "2026-06-05 balance Assets:Bank:Checking 0.00 CNY" in definition
 
 
 def test_create_plan_rejects_generated_transaction_with_unknown_account(tmp_path: Path) -> None:

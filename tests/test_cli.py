@@ -1,8 +1,10 @@
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
-from beancycle.cli import print_plan, upcoming_until
+from beancycle.cli import app, print_plan, upcoming_until
+from beancycle.entries import EntryKind
 from beancycle.errors import BeanCycleError
 from beancycle.planner import PlannedTransaction
 
@@ -79,6 +81,46 @@ def test_print_plan_sorts_transactions_by_date(capsys: pytest.CaptureFixture[str
     assert output.index('2026-05-20 ! "First" "Earlier"') < output.index(
         '2026-06-05 ! "Second" "Later"'
     )
+
+
+def test_balance_only_short_option_filters_default_command(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    seen_entry_kinds: set[EntryKind] | None = None
+
+    def fake_create_plan(*args: object, entry_kinds: set[EntryKind] | None = None) -> object:
+        nonlocal seen_entry_kinds
+        seen_entry_kinds = entry_kinds
+        return SimpleNamespace(transactions=[])
+
+    monkeypatch.setattr("beancycle.cli.create_plan", fake_create_plan)
+
+    app(["-B", "--dry-run"], exit_on_error=False, result_action="return_none")
+
+    assert seen_entry_kinds == {EntryKind.BALANCE}
+    assert capsys.readouterr().out == "No due recurring entries.\n"
+
+
+def test_balance_only_long_option_filters_default_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen_entry_kinds: set[EntryKind] | None = None
+
+    def fake_create_plan(*args: object, entry_kinds: set[EntryKind] | None = None) -> object:
+        nonlocal seen_entry_kinds
+        seen_entry_kinds = entry_kinds
+        return SimpleNamespace(transactions=[])
+
+    def fake_commit_plan(plan: object) -> int:
+        return 0
+
+    monkeypatch.setattr("beancycle.cli.create_plan", fake_create_plan)
+    monkeypatch.setattr("beancycle.cli.commit_plan", fake_commit_plan)
+
+    app(["--balance-only"], exit_on_error=False, result_action="return_none")
+
+    assert seen_entry_kinds == {EntryKind.BALANCE}
 
 
 def test_upcoming_until_defaults_to_one_calendar_month() -> None:

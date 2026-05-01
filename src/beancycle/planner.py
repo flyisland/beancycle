@@ -99,7 +99,12 @@ class Plan:
         return self.entries
 
 
-def create_plan(paths: Paths, today: date | None = None) -> Plan:
+def create_plan(
+    paths: Paths,
+    today: date | None = None,
+    *,
+    entry_kinds: set[EntryKind] | None = None,
+) -> Plan:
     """Create and validate a BeanCycle execution plan."""
     run_date = today or date.today()
     require_included(paths.main, paths.cycle)
@@ -108,6 +113,10 @@ def create_plan(paths: Paths, today: date | None = None) -> Plan:
     find_managed_block(cycle_content)
 
     templates = parse_templates(definition_content, str(paths.definition))
+    if entry_kinds is not None:
+        templates = [
+            template for template in templates if entry_kind(template.entry) in entry_kinds
+        ]
     planned = _planned_entries(templates, run_date)
     schedules = _duplicate_schedules(templates, definition_content, paths.definition)
     candidates = _duplicate_candidates(planned, templates, definition_content, paths.definition)
