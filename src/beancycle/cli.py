@@ -45,7 +45,11 @@ def main(
             period_end=period_end,
         )
         if dry_run:
-            print_plan(plan.transactions)
+            print_plan(
+                plan.transactions,
+                intro=f"Period end: {plan.period_end}.",
+                empty_message=f"No due recurring entries for period ending {plan.period_end}.",
+            )
             return
         committed = commit_plan(plan)
         if committed == 0:

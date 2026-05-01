@@ -1,10 +1,39 @@
 from datetime import date
+from pathlib import Path
 
 import pytest
 
-from beancycle.cli import print_plan, upcoming_until
+from beancycle.cli import main, print_plan, upcoming_until
 from beancycle.errors import BeanCycleError
 from beancycle.planner import PlannedTransaction
+
+
+def write_cli_ledger(tmp_path: Path) -> tuple[Path, Path, Path]:
+    main_file = tmp_path / "main.bean"
+    definition = tmp_path / "cycle_def.bean"
+    cycle = tmp_path / "cycle.bean"
+    main_file.write_text(
+        "\n".join(
+            [
+                'option "operating_currency" "CNY"',
+                "2026-01-01 open Assets:Bank:Checking CNY",
+                "2026-01-01 open Expenses:Living:Utilities CNY",
+                'include "cycle.bean"',
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    definition.write_text(
+        """2026-04-30 ! "Example Utility" "Monthly utility bill"
+  freq: "m"
+  Assets:Bank:Checking        -30.00 CNY
+  Expenses:Living:Utilities
+""",
+        encoding="utf-8",
+    )
+    cycle.write_text("pushtag #beancycle\n\npoptag #beancycle\n", encoding="utf-8")
+    return main_file, definition, cycle
 
 
 def test_print_plan_omits_redundant_summary_heading(capsys: pytest.CaptureFixture[str]) -> None:
@@ -79,6 +108,24 @@ def test_print_plan_sorts_transactions_by_date(capsys: pytest.CaptureFixture[str
     assert output.index('2026-05-20 ! "First" "Earlier"') < output.index(
         '2026-06-05 ! "Second" "Later"'
     )
+
+
+def test_dry_run_prints_period_end(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    main_file, definition, cycle = write_cli_ledger(tmp_path)
+
+    main(
+        main_file=main_file,
+        definition=definition,
+        out=cycle,
+        period_end=date(2026, 4, 30),
+        dry_run=True,
+    )
+
+    output = capsys.readouterr().out
+    assert output.startswith("Period end: 2026-04-30.\nEntries to add:")
 
 
 def test_upcoming_until_defaults_to_one_calendar_month() -> None:
