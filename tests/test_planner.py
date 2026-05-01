@@ -187,6 +187,31 @@ def test_create_plan_rejects_generated_balance_with_unknown_account(tmp_path: Pa
     assert "Assets:Bank:Missing" in message
 
 
+def test_create_plan_rejects_generated_balance_failure_with_definition_source(
+    tmp_path: Path,
+) -> None:
+    paths = write_balance_ledger(
+        tmp_path,
+        definition="""; definitions
+
+2026-05-05 balance Assets:Bank:Savings 0.00 CNY
+  freq: "m"
+
+2026-05-05 balance Assets:Bank:Checking 1.00 CNY
+  freq: "m"
+""",
+    )
+
+    with pytest.raises(BeanCycleError) as exc_info:
+        create_plan(paths, today=date(2026, 5, 6))
+
+    message = str(exc_info.value)
+    assert "Generated beancount entries are invalid against" in message
+    assert f"{paths.definition}:6" in message
+    assert "./<string>" not in message
+    assert "Balance failed for 'Assets:Bank:Checking'" in message
+
+
 def test_duplicate_existing_transaction_fails_plan(tmp_path: Path) -> None:
     paths = write_ledger(tmp_path)
     paths.cycle.write_text(
