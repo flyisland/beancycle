@@ -11,7 +11,6 @@ from typing import Annotated
 from cyclopts import App, Parameter
 
 from beancycle.cycle_file import POPTAG, PUSHTAG
-from beancycle.entries import EntryKind
 from beancycle.errors import BeanCycleError
 from beancycle.planner import Paths, PlannedEntry, commit_plan, create_plan
 from beancycle.schedule import next_date
@@ -30,21 +29,10 @@ def main(
     definition: Annotated[Path, Parameter(name="--def", help=DEF_HELP)] = Path("cycle_def.bean"),
     out: Annotated[Path, Parameter(name="--out", help=OUT_HELP)] = Path("cycle.bean"),
     dry_run: Annotated[bool, Parameter(help="Show the plan without modifying files.")] = False,
-    balance_only: Annotated[
-        bool,
-        Parameter(
-            name=["--balance-only", "-B"],
-            help="Only process recurring balance directives.",
-        ),
-    ] = False,
 ) -> None:
     """Plan or commit due recurring entries."""
     try:
-        entry_kinds = {EntryKind.BALANCE} if balance_only else None
-        plan = create_plan(
-            Paths(main=main_file, definition=definition, cycle=out),
-            entry_kinds=entry_kinds,
-        )
+        plan = create_plan(Paths(main=main_file, definition=definition, cycle=out))
         if dry_run:
             print_plan(plan.transactions)
             return
