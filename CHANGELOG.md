@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-05-01
+
+### Added
+
+- Added `--period-end` / `-p` to the main command to select the accounting
+  period end date explicitly.
+- Dry-run output now prints the period end before the generated entry plan.
+
+### Changed
+
+- BeanCycle now plans around an accounting period end: transactions are
+  generated through the period end, while balance directives are generated
+  through the following day to match beancount's balance-at-start-of-day
+  semantics.
+- Updated upcoming previews and documentation to use period-end terminology.
+
 ## 0.2.0 - 2026-04-30
 
 ### Added
