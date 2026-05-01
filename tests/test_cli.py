@@ -29,9 +29,9 @@ def test_print_plan_omits_redundant_summary_heading(capsys: pytest.CaptureFixtur
 
 
 def test_print_plan_accepts_custom_empty_message(capsys: pytest.CaptureFixture[str]) -> None:
-    print_plan([], empty_message="No recurring entries through 2026-05-30.")
+    print_plan([], empty_message="No recurring entries for period ending 2026-05-30.")
 
-    assert capsys.readouterr().out == "No recurring entries through 2026-05-30.\n"
+    assert capsys.readouterr().out == "No recurring entries for period ending 2026-05-30.\n"
 
 
 def test_print_plan_accepts_intro(capsys: pytest.CaptureFixture[str]) -> None:
@@ -46,11 +46,11 @@ def test_print_plan_accepts_intro(capsys: pytest.CaptureFixture[str]) -> None:
                 text='2026-05-20 ! "Example" "Monthly bill"\n  Assets:Bank:Checking  1 CNY',
             )
         ],
-        intro="Upcoming through 2026-05-30.",
+        intro="Upcoming period ending 2026-05-30.",
     )
 
     output = capsys.readouterr().out
-    assert output.startswith("Upcoming through 2026-05-30.\nEntries to add:")
+    assert output.startswith("Upcoming period ending 2026-05-30.\nEntries to add:")
 
 
 def test_print_plan_sorts_transactions_by_date(capsys: pytest.CaptureFixture[str]) -> None:

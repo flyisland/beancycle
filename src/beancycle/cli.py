@@ -20,6 +20,10 @@ app = App(help="Generate and commit due recurring beancount entries.")
 MAIN_HELP = "Main beancount ledger that includes cycle.bean."
 DEF_HELP = "Recurring entry definition file."
 OUT_HELP = "Generated recurring entry output file."
+PERIOD_END_HELP = (
+    "Accounting period end date. Transactions are generated through this date; "
+    "balance directives are generated through the following day."
+)
 
 
 @app.default
@@ -28,11 +32,18 @@ def main(
     main_file: Annotated[Path, Parameter(name="--main", help=MAIN_HELP)] = Path("main.bean"),
     definition: Annotated[Path, Parameter(name="--def", help=DEF_HELP)] = Path("cycle_def.bean"),
     out: Annotated[Path, Parameter(name="--out", help=OUT_HELP)] = Path("cycle.bean"),
+    period_end: Annotated[
+        date | None,
+        Parameter(name=("--period-end", "-p"), help=PERIOD_END_HELP),
+    ] = None,
     dry_run: Annotated[bool, Parameter(help="Show the plan without modifying files.")] = False,
 ) -> None:
     """Plan or commit due recurring entries."""
     try:
-        plan = create_plan(Paths(main=main_file, definition=definition, cycle=out))
+        plan = create_plan(
+            Paths(main=main_file, definition=definition, cycle=out),
+            period_end=period_end,
+        )
         if dry_run:
             print_plan(plan.transactions)
             return
@@ -81,21 +92,23 @@ def upcoming(
     out: Annotated[Path, Parameter(name="--out", help=OUT_HELP)] = Path("cycle.bean"),
     until: Annotated[
         date | None,
-        Parameter(help="Show entries through this date, inclusive."),
+        Parameter(help="Show entries for the accounting period ending on this date."),
     ] = None,
     days: Annotated[
         int | None,
-        Parameter(help="Show entries through this many days from today."),
+        Parameter(help="Show entries for the accounting period ending this many days from today."),
     ] = None,
 ) -> None:
-    """Show recurring entries that would be added in the upcoming date range."""
+    """Show recurring entries that would be added for an upcoming period end."""
     try:
         through = upcoming_until(until, days)
-        plan = create_plan(Paths(main=main_file, definition=definition, cycle=out), today=through)
+        plan = create_plan(
+            Paths(main=main_file, definition=definition, cycle=out), period_end=through
+        )
         print_plan(
             plan.transactions,
-            intro=f"Upcoming through {through}.",
-            empty_message=f"No recurring entries through {through}.",
+            intro=f"Upcoming period ending {through}.",
+            empty_message=f"No recurring entries for period ending {through}.",
         )
     except BeanCycleError as exc:
         print(f"Error: {exc}", file=sys.stderr)

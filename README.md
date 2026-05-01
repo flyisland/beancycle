@@ -6,10 +6,13 @@ entries such as monthly bills, weekly transfers, annual premiums, or periodic
 balance assertions.
 
 Define each recurring transaction or balance once in `cycle_def.bean` using
-normal beancount syntax plus `freq` metadata. BeanCycle generates every
-due entry up to today, validates the ledger with beancount's Python API,
-appends generated entries to `cycle.bean`, and advances the definition file to
-the next scheduled date.
+normal beancount syntax plus `freq` metadata. BeanCycle plans around an
+accounting period end date: transactions are generated through that date, while
+balance directives are generated through the following day because a beancount
+balance verifies the account state just before midnight at the start of its
+own date. BeanCycle validates the ledger with beancount's Python API, appends
+generated entries to `cycle.bean`, and advances the definition file to the next
+scheduled date.
 
 ## Setup
 
@@ -51,13 +54,20 @@ Preview due entries without changing files:
 uv run beancycle --main main.bean --def cycle_def.bean --out cycle.bean --dry-run
 ```
 
-Show entries that would be added through the next month:
+Preview entries for an explicit accounting period end:
+
+```bash
+uv run beancycle --period-end 2026-04-30 --dry-run
+uv run beancycle -p 2026-04-30 --dry-run
+```
+
+Show entries that would be added for the period ending next month:
 
 ```bash
 uv run beancycle upcoming
 ```
 
-Choose a specific upcoming range:
+Choose a specific upcoming period end:
 
 ```bash
 uv run beancycle upcoming --until 2026-05-30
@@ -71,7 +81,8 @@ uv run beancycle --main main.bean --def cycle_def.bean --out cycle.bean
 ```
 
 All options default to `main.bean`, `cycle_def.bean`, and `cycle.bean`, so in a
-standard layout this is enough:
+standard layout this is enough. If `--period-end` is omitted, it defaults to
+today:
 
 ```bash
 uv run beancycle --dry-run

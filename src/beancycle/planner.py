@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from beancycle.cycle_file import (
@@ -85,7 +85,7 @@ class Plan:
     """A complete dry-run or commit plan."""
 
     paths: Paths
-    today: date
+    period_end: date
     entries: list[PlannedEntry]
     final_template_dates: dict[int, date]
     original_definition: str
@@ -94,14 +94,26 @@ class Plan:
     planned_cycle: str
 
     @property
+    def today(self) -> date:
+        """Compatibility alias for older date-oriented callers."""
+        return self.period_end
+
+    @property
     def transactions(self) -> list[PlannedEntry]:
         """Compatibility alias for older transaction-oriented callers."""
         return self.entries
 
 
-def create_plan(paths: Paths, today: date | None = None) -> Plan:
+def create_plan(
+    paths: Paths,
+    period_end: date | None = None,
+    *,
+    today: date | None = None,
+) -> Plan:
     """Create and validate a BeanCycle execution plan."""
-    run_date = today or date.today()
+    if period_end is not None and today is not None:
+        raise BeanCycleError("Use either period_end or today, not both.")
+    run_date = period_end or today or date.today()
     require_included(paths.main, paths.cycle)
     definition_content = read_text(paths.definition)
     cycle_content = read_text(paths.cycle)
@@ -137,7 +149,7 @@ def create_plan(paths: Paths, today: date | None = None) -> Plan:
 
     return Plan(
         paths=paths,
-        today=run_date,
+        period_end=run_date,
         entries=planned,
         final_template_dates=final_dates,
         original_definition=definition_content,
@@ -182,19 +194,21 @@ def commit_plan(plan: Plan) -> int:
     return committed
 
 
-def _planned_entries(templates: list[Template], today: date) -> list[PlannedEntry]:
+def _planned_entries(templates: list[Template], period_end: date) -> list[PlannedEntry]:
     planned: list[PlannedEntry] = []
     for template in templates:
         validate_schedule(template.freq, template.day)
+        kind = entry_kind(template.entry)
+        cutoff = period_end + timedelta(days=1) if kind is EntryKind.BALANCE else period_end
         current = template.date
-        while current <= today:
+        while current <= cutoff:
             following = next_date(current, template.freq, template.day)
             planned.append(
                 PlannedEntry(
                     template_index=template.index,
                     entry_date=current,
                     next_template_date=following,
-                    kind=entry_kind(template.entry),
+                    kind=kind,
                     identity=template.identity,
                     text=replace_block_date(template.text, current),
                     source_line=template.start_line,

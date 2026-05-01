@@ -124,9 +124,56 @@ def test_create_plan_generates_due_balance_entries(tmp_path: Path) -> None:
     assert [item.entry_date for item in plan.entries] == [
         date(2026, 5, 5),
         date(2026, 6, 5),
+        date(2026, 7, 5),
     ]
-    assert "2026-06-05 balance Assets:Bank:Checking 0.00 CNY" in plan.planned_cycle
-    assert "2026-07-05 balance Assets:Bank:Checking 0.00 CNY" in plan.planned_definition
+    assert "2026-07-05 balance Assets:Bank:Checking 0.00 CNY" in plan.planned_cycle
+    assert "2026-08-05 balance Assets:Bank:Checking 0.00 CNY" in plan.planned_definition
+
+
+def test_create_plan_treats_period_end_as_balance_boundary(tmp_path: Path) -> None:
+    paths = write_ledger(tmp_path)
+    paths.main.write_text(
+        "\n".join(
+            [
+                'option "operating_currency" "CNY"',
+                "2026-01-01 open Assets:Bank:Checking CNY",
+                "2026-01-01 open Equity:Opening-Balances CNY",
+                'include "cycle.bean"',
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    paths.definition.write_text(
+        """2026-04-30 ! "Close" "Month-end adjustment"
+  freq: "m"
+  Assets:Bank:Checking         30.00 CNY
+  Equity:Opening-Balances
+
+2026-05-01 balance Assets:Bank:Checking 30.00 CNY
+  freq: "m"
+
+2026-05-01 ! "Next" "Next-month transaction"
+  freq: "m"
+  Assets:Bank:Checking          1.00 CNY
+  Equity:Opening-Balances
+""",
+        encoding="utf-8",
+    )
+
+    plan = create_plan(paths, period_end=date(2026, 4, 30))
+
+    assert [item.entry_date for item in plan.entries] == [
+        date(2026, 4, 30),
+        date(2026, 5, 1),
+    ]
+    assert '2026-04-30 ! "Close" "Month-end adjustment"' in plan.planned_cycle
+    assert "2026-05-01 balance Assets:Bank:Checking 30.00 CNY" in plan.planned_cycle
+    assert '2026-05-01 ! "Next" "Next-month transaction"' not in plan.planned_cycle
+    assert plan.final_template_dates == {
+        0: date(2026, 5, 30),
+        1: date(2026, 6, 1),
+    }
 
 
 def test_commit_plan_writes_balance_and_advances_definition(tmp_path: Path) -> None:

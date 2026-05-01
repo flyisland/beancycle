@@ -6,14 +6,32 @@
 > BeanCycle is a CLI tool for [beancount](https://github.com/beancount/beancount) users to manage recurring entries — such as monthly utility bills, credit card payments, annual insurance premiums, or periodic balance assertions. Instead of manually copying repetitive entries every month, you define each recurring transaction or balance once in a `cycle_def.bean` file using standard beancount syntax, and BeanCycle will automatically generate the due entries, validate them against your ledger, and advance the schedule to the next cycle.
 
 *For developers (docstring):*
-> BeanCycle automates the generation of periodic beancount entries defined in a cycle definition file. It reads recurring transaction and balance templates (with frequency metadata), generates all due entries up to today, validates the resulting ledger in-process with beancount's parser and validation APIs, and updates the definition file's dates to the next scheduled occurrence.
+> BeanCycle automates the generation of periodic beancount entries defined in a cycle definition file. It reads recurring transaction and balance templates (with frequency metadata), generates all due entries for an accounting period end, validates the resulting ledger in-process with beancount's parser and validation APIs, and updates the definition file's dates to the next scheduled occurrence.
+
+---
+
+**Core Concept: Period End and Balance Boundary**
+
+BeanCycle 的主命令围绕“会计期间结束日”（period end）运行，而不是围绕命令执行时刻本身运行。
+
+- `--period-end YYYY-MM-DD` 表示本次要处理到该日期结束为止；未传入时默认值为今天
+- 普通 transaction 生成到 `period_end`，包含当天
+- `balance` directive 生成到 `period_end + 1 day`，包含这一天
+- 原因是 beancount 的 `YYYY-MM-DD balance Account Amount Currency` 验证的是该日期零点之前的账户余额，也就是前一天结束后的余额
+- 因此在月度分支工作流中，`2026-04-30` 的月末平帐 transaction 和 `2026-05-01 balance ...` 属于同一个 `2026-04` 分支；`2026-05-01` 的普通 recurring transaction 属于下一个期间
+
+示例：执行 `beancycle --period-end 2026-04-30 --dry-run` 时：
+
+- 会包含 `2026-04-30 * "..."` 这样的普通 recurring transaction
+- 会包含 `2026-05-01 balance ...`
+- 不会包含 `2026-05-01 * "..."` 这样的普通 recurring transaction
 
 ---
 
 **CLI Interface**
 
 ```
-beancycle [--main main.bean] [--def cycle_def.bean] [--out cycle.bean] [--dry-run]
+beancycle [--main main.bean] [--def cycle_def.bean] [--out cycle.bean] [--period-end YYYY-MM-DD | -p YYYY-MM-DD] [--dry-run]
 beancycle init [--example]
 beancycle upcoming [--main main.bean] [--def cycle_def.bean] [--out cycle.bean] [--until YYYY-MM-DD | --days N]
 ```
@@ -68,7 +86,7 @@ plan 阶段：
 确认 main.bean 直接或间接 include 了 cycle.bean，否则报错退出
 读取 main.bean、cycle_def.bean、cycle.bean
 检查 cycle.bean 中的 #beancycle 管理区块是否存在且结构合法
-生成所有到今天为止应补齐的 entries
+按 period end 生成应补齐的 entries：transaction 截止到 period end，balance 截止到 period end 的下一天
 使用 beancount loader 读取 `main.bean` 的完整 include 后账本，检查与 BeanCycle 模板相关的重复 entries
 在内存中把新增 entries 加入 cycle.bean 对应内容
 在内存中生成更新后的 cycle_def.bean 内容
@@ -182,13 +200,13 @@ poptag #beancycle
 **upcoming 子命令**
 
 - `upcoming` 显示接下来一段时间内 BeanCycle 将要添加的 entries，不修改任何文件
-- 默认截止日期为今天起一个日历月，等价于使用现有日期推进规则计算 `next_date(today, "m")`
-- `--until YYYY-MM-DD` 指定包含该日期在内的截止日期
-- `--days N` 指定从今天起 N 天后的截止日期，N 必须大于或等于 0
+- 默认 period end 为今天起一个日历月，等价于使用现有日期推进规则计算 `next_date(today, "m")`
+- `--until YYYY-MM-DD` 指定 upcoming 预览使用的 period end
+- `--days N` 指定从今天起 N 天后的 period end，N 必须大于或等于 0
 - `--until` 和 `--days` 互斥，同时传入时报错退出
 - `--until` 早于今天时报错退出，避免把 upcoming 用成历史查询
 - 输出复用 dry-run 的 entry 块格式，并显示模板将推进到的下一次日期
-- 实现复用同一个 plan 阶段，只是把 plan 的截止日期从今天改为 upcoming 截止日期
+- 实现复用同一个 plan 阶段，只是把 plan 的 period end 改为 upcoming period end；因此 transaction 截止到该日期，balance 截止到该日期的下一天
 
 ---
 
