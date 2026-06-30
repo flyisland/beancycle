@@ -121,6 +121,7 @@ def create_plan(
 
     templates = parse_templates(definition_content, str(paths.definition))
     planned = _planned_entries(templates, run_date)
+    planned.sort(key=lambda item: item.entry_date)
     schedules = _duplicate_schedules(templates, definition_content, paths.definition)
     candidates = _duplicate_candidates(planned, templates, definition_content, paths.definition)
     check_duplicates(load_entries(paths.main), candidates, schedules)

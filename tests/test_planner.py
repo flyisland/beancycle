@@ -191,6 +191,55 @@ def test_commit_plan_writes_balance_and_advances_definition(tmp_path: Path) -> N
     )
 
 
+def test_commit_plan_writes_transactions_before_later_balance_checks(tmp_path: Path) -> None:
+    main = tmp_path / "main.bean"
+    cycle_def = tmp_path / "cycle_def.bean"
+    cycle = tmp_path / "cycle.bean"
+    paths = Paths(main=main, definition=cycle_def, cycle=cycle)
+    main.write_text(
+        "\n".join(
+            [
+                'option "operating_currency" "HKD"',
+                "2026-01-01 open Assets:Bank:Checking HKD",
+                "2026-01-01 open Equity:Opening-Balances HKD",
+                "2026-01-01 open Income:Salary HKD",
+                'include "cycle.bean"',
+                '2026-06-01 * "Opening" "Balance"',
+                "  Assets:Bank:Checking        10000.00 HKD",
+                "  Equity:Opening-Balances",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    cycle_def.write_text(
+        """2026-07-01 balance Assets:Bank:Checking 12500.25 HKD
+  freq: "m"
+
+2026-06-29 * "Employer" "Salary"
+  freq: "m"
+  Assets:Bank:Checking         2500.25 HKD
+  Income:Salary
+""",
+        encoding="utf-8",
+    )
+    cycle.write_text("pushtag #beancycle\n\npoptag #beancycle\n", encoding="utf-8")
+
+    plan = create_plan(paths, period_end=date(2026, 6, 30))
+
+    assert [item.entry_date for item in plan.entries] == [
+        date(2026, 6, 29),
+        date(2026, 7, 1),
+    ]
+    committed = commit_plan(plan)
+
+    cycle_content = cycle.read_text(encoding="utf-8")
+    assert committed == 2
+    assert cycle_content.index('2026-06-29 * "Employer" "Salary"') < cycle_content.index(
+        "2026-07-01 balance Assets:Bank:Checking 12500.25 HKD"
+    )
+
+
 def test_create_plan_rejects_generated_transaction_with_unknown_account(tmp_path: Path) -> None:
     paths = write_ledger(tmp_path)
     paths.definition.write_text(
