@@ -1,0 +1,116 @@
+tests/test_planner.py
+  s_a0d667f0047fba::t_036df9cf1067df 208,216,221,239
+tests/test_ledger.py
+  s_a0d667f0047fba::t_036df9cf1067df 53,61-62,87,95-96
+DESIGN.md
+  s_a0d667f0047fba::t_036df9cf1067df 174
+tests/test_templates.py
+  s_a0d667f0047fba::t_036df9cf1067df 13,15,31,40
+---
+{
+  "schema_version": "authorship/3.1.0",
+  "tlab_version": "1.1.5",
+  "base_commit_sha": "95d349ae54d98340e5147ef9e3891fff31e5082a",
+  "prompts": {},
+  "sessions": {
+    "s_a0d667f0047fba": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a286de-bfbc-7410-98ad-e2c68b1799d1",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "flyisland <island.chen@outlook.com>",
+      "custom_attributes": {
+        "tlab.agent_runtime": "{\"schema_version\":1,\"revision\":11,\"state\":\"partial\",\"reason\":\"missing_runtime\",\"runtime\":[{\"source_key\":\"4d80e55c7a1f2e82b7257f707832d668c6f566f0e3b547f7c45e5fb462a5fc48\",\"start_ms\":1797559075045,\"end_ms\":1797559095085,\"method\":\"native_interval\"},{\"source_key\":\"2ded2a0e726f9232f540d7fa7b10c7fcaafebd10567aaf8f3c1f7a6d22911bfd\",\"start_ms\":1797559145722,\"end_ms\":1797559175517,\"method\":\"native_interval\"},{\"source_key\":\"726d9acf7c478eaa95abc482885e57dcd547830e57968565522edefd9ff23692\",\"start_ms\":1797559392028,\"end_ms\":1797559486190,\"method\":\"native_interval\"},{\"source_key\":\"1fdd7b2d9be7deb44507040116a05f3adbacc7903504089708526865bd1cecdf\",\"start_ms\":1797559546706,\"end_ms\":1797559564632,\"method\":\"native_interval\"},{\"source_key\":\"52ccd9587348165013a787fb072b7187aebbb715b52aa587e3473e3cbd0f5c2b\",\"start_ms\":1797566111855,\"end_ms\":1797566122364,\"method\":\"native_interval\"},{\"source_key\":\"e58eee1873ebcb6865d86e1a55063eaff327cbd532d7c06dd2ff18f26d8be9c0\",\"start_ms\":1797566251316,\"end_ms\":1797566281804,\"method\":\"native_interval\"}],\"missing\":[{\"source_key\":\"5280c019846339aba742002b22ce10439d64d112ee8046cb20afcb0e460d5eed\",\"reason\":\"missing_boundary\",\"start_ms\":1797566325546}]}",
+        "tlab.token_usage_hourly": "{\"schema_version\":1,\"revision\":12,\"state\":\"available\",\"buckets\":[[1797555600,24585,547,106237,0],[1797559200,8233,1488,329298,0],[1797562800,42471,1775,350399,0]]}",
+        "tlab.token_usage.input_tokens": "75289",
+        "tlab.token_usage.output_tokens": "3810",
+        "tlab.session_started_at": "2026-12-18T01:57:55Z",
+        "tlab.token_usage.cache_creation_tokens": "0",
+        "tlab.token_usage.cache_read_tokens": "785934"
+      }
+    }
+  },
+  "changes": [
+    {
+      "old_path": "DESIGN.md",
+      "new_path": "DESIGN.md",
+      "additions": {
+        "ai": [
+          {
+            "session_id": "s_a0d667f0047fba",
+            "lines": 1
+          }
+        ]
+      },
+      "deletions": {
+        "ai": [
+          {
+            "session_id": "s_a0d667f0047fba",
+            "lines": 1
+          }
+        ]
+      }
+    },
+    {
+      "old_path": "tests/test_ledger.py",
+      "new_path": "tests/test_ledger.py",
+      "additions": {
+        "ai": [
+          {
+            "session_id": "s_a0d667f0047fba",
+            "lines": 6
+          }
+        ]
+      },
+      "deletions": {
+        "ai": [
+          {
+            "session_id": "s_a0d667f0047fba",
+            "lines": 6
+          }
+        ]
+      }
+    },
+    {
+      "old_path": "tests/test_planner.py",
+      "new_path": "tests/test_planner.py",
+      "additions": {
+        "ai": [
+          {
+            "session_id": "s_a0d667f0047fba",
+            "lines": 4
+          }
+        ]
+      },
+      "deletions": {
+        "ai": [
+          {
+            "session_id": "s_a0d667f0047fba",
+            "lines": 4
+          }
+        ]
+      }
+    },
+    {
+      "old_path": "tests/test_templates.py",
+      "new_path": "tests/test_templates.py",
+      "additions": {
+        "ai": [
+          {
+            "session_id": "s_a0d667f0047fba",
+            "lines": 4
+          }
+        ]
+      },
+      "deletions": {
+        "ai": [
+          {
+            "session_id": "s_a0d667f0047fba",
+            "lines": 4
+          }
+        ]
+      }
+    }
+  ]
+}
